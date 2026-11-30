@@ -216,6 +216,7 @@ export function MorphoClosePanel({ ctx, seedTarget }: { ctx: MorphoCtx; seedTarg
             aside={full ? 'tout fermer' : undefined}
             floor={`${fmtX(1)} : tout fermer`}
             hf={{ threshold: M.lltv, correlated }}
+            marks={[{ at: currentLev, label: 'actuel' }]}
           />
         )}
         <div className="metrics">

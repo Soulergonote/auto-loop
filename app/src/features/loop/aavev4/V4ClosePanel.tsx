@@ -233,6 +233,7 @@ export function V4ClosePanel({ ctx, seedTarget }: { ctx: V4Ctx; seedTarget?: num
             aside={full ? 'tout fermer' : undefined}
             floor={`${fmtX(1)} : tout fermer`}
             hf={{ threshold: pair.collateral.collateralFactor, correlated }}
+            marks={[{ at: currentLev, label: 'actuel' }]}
           />
         )}
         <div className="metrics">

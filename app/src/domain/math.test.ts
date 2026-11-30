@@ -4,6 +4,7 @@ import {
   repayForTarget,
   loopHfAtLeverage,
   loopLeverageAtHf,
+  leverageZones,
   collateralToSellForRepay,
   extraDebtForTarget,
   positionLeverage,
@@ -168,12 +169,20 @@ describe('increasing an existing position', () => {
   })
 })
 
-describe('loop health factor and leverage (X11)', () => {
+describe('loop health factor and leverage (X11, U7)', () => {
   it('goes back and forth between leverage and health factor', () => {
     expect(loopHfAtLeverage(0.95, 10)).toBeCloseTo((0.95 * 10) / 9)
     expect(loopLeverageAtHf(0.95, loopHfAtLeverage(0.95, 7.3))).toBeCloseTo(7.3)
     expect(loopHfAtLeverage(0.95, 1)).toBe(Infinity)
     // a health factor at or under the threshold is never reached
     expect(loopLeverageAtHf(0.95, 0.95)).toBe(Infinity)
+  })
+
+  it('places the amber and red zones at the leverages of the charter thresholds', () => {
+    const z = leverageZones(0.95, { ok: 1.08, bad: 1.03 })
+    expect(z.warnFrom).toBeCloseTo(1.08 / 0.13)
+    expect(z.badFrom).toBeCloseTo(1.03 / 0.08)
+    expect(z.warnFrom).toBeLessThan(z.badFrom)
+    expect(leverageZones(0.8, { ok: 0.75, bad: 0.7 })).toEqual({ warnFrom: Infinity, badFrom: Infinity })
   })
 })

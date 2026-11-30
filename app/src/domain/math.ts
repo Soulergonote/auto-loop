@@ -80,6 +80,14 @@ export const loopLeverageAtHf = (threshold: number, healthFactor: number) => (he
 /** Health factor of a loop at leverage L (Infinity at 1x or below: no debt). */
 export const loopHfAtLeverage = (threshold: number, leverage: number) => (leverage <= 1 ? Infinity : (threshold * leverage) / (leverage - 1))
 
+/**
+ * Leverages from which the health factor of a loop falls under the amber (`ok`) and red (`bad`) thresholds of the UI
+ * charter (U7); Infinity when the loop never gets there.
+ */
+export function leverageZones(threshold: number, hf: { ok: number; bad: number }): { warnFrom: number; badFrom: number } {
+  return { warnFrom: loopLeverageAtHf(threshold, hf.ok), badFrom: loopLeverageAtHf(threshold, hf.bad) }
+}
+
 /** Theoretical maximum leverage allowed by the borrow LTV: 1 / (1 - LTV). */
 export function maxLeverage(ltvBps: number): number {
   return ltvBps >= 10_000 ? Infinity : 1 / (1 - ltvBps / 10_000)

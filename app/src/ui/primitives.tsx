@@ -3,8 +3,8 @@ import { AGGREGATORS, aggregatorsFor, type AggregatorChoice, type Market } from 
 import type { Quote } from '../services/quotes/quotes'
 import { fmtAmount, fmtBps, fmtDollars, fmtHf, fmtX } from './format'
 import { extraWorstCaseUsd, isSlippageFailure, nextSlippage, type SlippageBps } from '../domain/slippage'
-import { hfTone, type Tone } from './tone'
-import { loopHfAtLeverage, loopLeverageAtHf } from '../domain/math'
+import { hfThresholds, hfTone, type Tone } from './tone'
+import { leverageZones, loopHfAtLeverage, loopLeverageAtHf } from '../domain/math'
 import { useGateStep } from './gate'
 import { HfRing } from './HfRing'
 import { TxProgress, type TxState } from './TxProgress'
@@ -95,6 +95,7 @@ export function LeverageSlider({
   aside,
   floor,
   hf,
+  marks = [],
 }: {
   label?: string
   value: number
@@ -108,6 +109,8 @@ export function LeverageSlider({
   floor?: string
   /** X11: a second field shows the health factor of the chosen leverage; typing one moves the slider to it */
   hf?: SliderHf
+  /** U7: named leverages under the track (« Scanner », « actuel ») */
+  marks?: { at: number; label: string }[]
 }) {
   const id = useId()
   const [typed, setTyped] = useState<string>()
@@ -120,7 +123,7 @@ export function LeverageSlider({
     setTypedHf(undefined)
   }
   const hfNow = hf ? loopHfAtLeverage(hf.threshold, value) : undefined
-  const marks = Array.from({ length: Math.floor(max) - Math.ceil(min) + 1 }, (_, i) => Math.ceil(min) + i)
+  const ticks = Array.from({ length: Math.floor(max) - Math.ceil(min) + 1 }, (_, i) => Math.ceil(min) + i)
   const commit = (t: string) => {
     const x = Number(t.replace(',', '.'))
     if (Number.isFinite(x) && x > 0) onChange(clamp(x))
@@ -128,6 +131,15 @@ export function LeverageSlider({
   }
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0
   const at = (x: number) => `calc(${(((x - min) / (max - min)) * 100).toFixed(2)}% - ${(((x - min) / (max - min)) * 20 - 10).toFixed(2)}px)`
+  // U7: where the health factor falls under the charter's amber and red thresholds, painted under the track
+  const thresholds = hf && hfThresholds(hf.correlated)
+  const zones = hf && thresholds && max > min ? leverageZones(hf.threshold, thresholds) : undefined
+  const inside = (x: number) => Math.min(max, Math.max(min, x))
+  const band =
+    zones && zones.warnFrom < max
+      ? `linear-gradient(to right, transparent ${at(inside(zones.warnFrom))}, var(--warn-bg) ${at(inside(zones.warnFrom))} ${at(inside(zones.badFrom))}, var(--bad-bg) ${at(inside(zones.badFrom))})`
+      : undefined
+  const shownMarks = max > min ? marks.filter((m) => Number.isFinite(m.at) && m.at >= min && m.at <= max) : []
   return (
     <div className="field">
       <span>
@@ -170,15 +182,30 @@ export function LeverageSlider({
             style={{ '--fill': `${fill.toFixed(2)}%` } as CSSProperties}
             onChange={(e) => onChange(Number(e.target.value))}
           />
-          <div className="lev-ticks" aria-hidden="true">
-            {marks.map((m) => (
+          <div className={`lev-ticks ${band ? 'zoned' : ''}`} aria-hidden="true" style={band ? { backgroundImage: band } : undefined}>
+            {ticks.map((m) => (
               <i key={m} style={{ left: at(m) }} />
             ))}
           </div>
+          {shownMarks.length > 0 && (
+            <div className="lev-marks">
+              {shownMarks.map((m) => (
+                <span key={m.label} style={{ left: at(m.at) }} title={`${m.label} : ${fmtX(m.at)}`}>
+                  {m.label}
+                </span>
+              ))}
+            </div>
+          )}
           <span className="lev-bounds">
             <span>{floor ?? fmtX(min)}</span>
             <span>{fmtX(max)}</span>
           </span>
+          {zones && thresholds && zones.warnFrom < max && (
+            <span className="lev-zones">
+              HF sous {fmtHf(thresholds.ok)} dès {fmtX(Math.max(min, zones.warnFrom))}
+              {zones.badFrom < max && ` · sous ${fmtHf(thresholds.bad)} dès ${fmtX(Math.max(min, zones.badFrom))}`}
+            </span>
+          )}
         </div>
       </div>
     </div>
