@@ -292,9 +292,9 @@ Chaque dossier de `src/` a un rôle unique ; les dépendances vont de haut en ba
 | `protocols/aavev4/` | Réserves des spokes (API, `reserves.ts`), paire lue on-chain (`state.ts`), positions (`positions.ts`), appels du contrat v4, permis du Taker et lots (`execute.ts`), refinancement vers ou depuis un autre spoke, Aave v3 ou Morpho (`refinance.ts`), cibles d'un changement (`switch.ts`). |
 | `protocols/morpho/` | Marchés (API vérifiée on-chain, `markets.ts`), appels du contrat Morpho (`execute.ts`). |
 | `protocols/common.ts` | Ce que les appels des trois contrats partagent : étapes de swap, garde (health factor minimum, échéance de 20 minutes), devis réel exigé. |
-| `protocols/pendle/` | PT : marchés, devis RouterStatic, calldata du routeur, échéances (`pt.ts`). |
+| `protocols/pendle/` | PT : marchés, devis RouterStatic, calldata du routeur, échéances (`pt.ts`) ; profondeur du pool à 0,5 % d’impact, comptée dans la capacité du Scanner (`depth.ts`). |
 | `services/` | Données tierces : devis Velora / KyberSwap / 1inch (`quotes/`), Merkl, rendement propre des tokens (`yield/`) ; récapitulatif de signature (`recap/`). |
-| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`). |
+| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), stress test combiné (`stress.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`). |
 | `chain/` | Portefeuille et contrats : ABI, config wagmi, seul accès au portefeuille avec son récapitulatif (`wallet.ts`), déploiement CREATE2, lots EIP-5792 (`batch.ts`), envoi d'une transaction (`send.ts`), erreurs lisibles (`tx.ts`), soldes du portefeuille, lecture du résultat d'une transaction. |
 | `ui/` | Composants de la charte (`primitives.tsx`, `Picker`, bouton de résumé `gate.tsx`), formats (`format.ts`) et couleurs (`tone.ts`). |
 | `config/` | Un fichier par sujet : marchés Aave, réseaux Morpho, Pendle, agrégateurs, RPC, contrats, variables d'environnement. |
