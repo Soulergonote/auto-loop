@@ -113,6 +113,18 @@ export function kinkOf(curve: RateCurve | undefined, addedBorrow = 0, premium = 
   return { room: TARGET_U * curve.supplied - curve.borrowed - borrowed, borrowApy: aprToApy(atTarget) * (1 + premium) }
 }
 
+/**
+ * A2: the highest borrow APY of a curve, at 100 % utilization (Aave: base + both slopes; Morpho: 4 x today's rate at
+ * target). `premium` scales it like the borrow's (Aave v4).
+ */
+export function maxBorrowApy(curve: RateCurve | undefined, premium = 0): number | undefined {
+  if (!curve) return undefined
+  if (curve.kind === 'aave') return aprToApy(aaveBorrowApr(curve.irm, 1)) * (1 + premium)
+  if (!(curve.supplied > 0)) return undefined
+  const atTarget = apyToApr(curve.borrowApy) / morphoCurve(curve.borrowed / curve.supplied)
+  return aprToApy(atTarget * morphoCurve(1)) * (1 + premium)
+}
+
 /** A rate as a screen shows it: today's, and the one right after the trade when its curve is known */
 export type AdjustedRate = { now: number; after?: number }
 

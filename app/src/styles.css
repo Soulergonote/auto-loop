@@ -676,3 +676,8 @@ tr.dim > td { color: var(--muted); }
 .recap-calls { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--s1); }
 .recap-raw { margin: 0; max-height: 200px; overflow: auto; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 732px) { .signing-recap { right: 16px; left: 16px; bottom: 16px; width: auto; max-height: 60vh; } }
+
+/* A2: stress test inside « Risques »: four choices in two columns, then one row of results */
+.stress { margin: var(--s3) 0; }
+.stress-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
+@media (max-width: 732px) { .stress-fields { grid-template-columns: 1fr; } }

@@ -30,7 +30,7 @@ import { projectHealthFactor } from '../../../domain/projection'
 import { ApyHistory } from '../shared/ApyHistory'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
 import { RateMetric } from '../shared/RateMetric'
-import { adjustedRate, rateOf, kinkOf } from '../../../domain/irm'
+import { adjustedRate, rateOf, kinkOf, maxBorrowApy } from '../../../domain/irm'
 import { useMorphoBorrowSeries } from '../../../protocols/morpho/rateSeries'
 import { useRiskSignals } from '../shared/RiskSignals'
 import { Banners, Card, Fold, LeverageSlider, LoopLayout, Metric, NA, QuoteCompare, Summary, TxResult } from '../../../ui/primitives'
@@ -498,6 +498,8 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
             correlated={correlated}
             apy={apy}
             signals={signals}
+            capitalUsd={Number(capitalBase) / 1e8}
+            maxBorrowApy={maxBorrowApy(debtCurve)}
           />
         )}
 

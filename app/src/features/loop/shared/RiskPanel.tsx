@@ -7,6 +7,7 @@ import { LineChart } from '../../../ui/LineChart'
 import { hfAtPriceMove } from '../../../domain/positionBar'
 import type { RiskSignal } from '../../../domain/riskSignals'
 import { RiskSignalList } from './RiskSignals'
+import { StressTest } from './StressTest'
 
 const DROPS = [0.01, 0.02, 0.05, 0.1]
 
@@ -30,6 +31,9 @@ type Props = {
   maturity?: { days: number; healthFactor: number }
   /** facts on the pair (domain/riskSignals.ts), shown first */
   signals?: RiskSignal[]
+  /** A2: the capital of the loop (USD) and the highest borrow APY of the debt's curve, for the stress test */
+  capitalUsd?: number
+  maxBorrowApy?: number
 }
 
 /** Price moves of the collateral against the debt on the curve: −20 % to +10 %, by 1 %. */
@@ -51,6 +55,8 @@ export function RiskPanel({
   averageApy = {},
   maturity,
   signals = [],
+  capitalUsd,
+  maxBorrowApy,
 }: Props) {
   const hfClass = (hf: number) => hfTone(hf, correlated)
   if (!Number.isFinite(healthFactor)) return null
@@ -138,6 +144,17 @@ export function RiskPanel({
           </tr>
         </tbody>
       </table>
+      {capitalUsd !== undefined && capitalUsd > 0 && Number.isFinite(leverage) && (
+        <StressTest
+          position={{ healthFactor, leverage, capitalUsd, supplyApy, rewardsApy }}
+          collateral={collateral}
+          debt={debt}
+          correlated={correlated}
+          borrowApy={borrowApy}
+          maxBorrowApy={maxBorrowApy}
+          debtNativeApy={debtNativeApy}
+        />
+      )}
       <p className="small hf-curve-title">
         Health factor selon le prix de {collateral} face à {debt}
       </p>

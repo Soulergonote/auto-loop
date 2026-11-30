@@ -26,7 +26,7 @@ import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
 import { RateMetric } from '../shared/RateMetric'
-import { rateOf, kinkOf } from '../../../domain/irm'
+import { rateOf, kinkOf, maxBorrowApy } from '../../../domain/irm'
 import { v4AdjustedRates } from '../../../protocols/aavev4/state'
 import { useRiskSignals } from '../shared/RiskSignals'
 import { Banners, Card, Fold, LeverageSlider, LoopLayout, Metric, NA, QuoteCompare, Summary, TxResult } from '../../../ui/primitives'
@@ -465,6 +465,8 @@ export function V4OpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: V4Ctx; see
             correlated={correlated}
             apy={apy}
             signals={signals}
+            capitalUsd={Number(capitalBase) / 1e8}
+            maxBorrowApy={maxBorrowApy(ctx.pair.debt.curve, ctx.riskPremium)}
           />
         )}
 

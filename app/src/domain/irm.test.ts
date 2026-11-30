@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   adjustedRate,
+  maxBorrowApy,
   aaveBorrowApr,
   aaveModelMatches,
   aaveRatesAfter,
@@ -115,5 +116,16 @@ describe('adjustedRate', () => {
     expect(r.after).toBeCloseTo(aprToApy(0.0475 + 0.1 * 0.5), 9)
     expect(rateOf(r)).toBe(r.after)
     expect(adjustedRate(0.03, aave, { supply: 100 }, 'supply').after).toBeLessThan(aaveRatesAfter(usdc, 20, 80, 0, 0)!.supplyApy)
+  })
+})
+
+describe('maxBorrowApy (A2)', () => {
+  it('is the rate at 100 % utilization', () => {
+    const irm = { optimal: 0.9, base: 0, slope1: 0.05, slope2: 0.6, reserveFactor: 0.1 }
+    expect(maxBorrowApy({ kind: 'aave', irm, cash: 10, debt: 90 })).toBeCloseTo(Math.expm1(0.65))
+    // Morpho at its 90 % target: four times the rate at target
+    const at = Math.log1p(0.05)
+    expect(maxBorrowApy({ kind: 'morpho', borrowApy: 0.05, supplied: 100, borrowed: 90 })).toBeCloseTo(Math.expm1(4 * at))
+    expect(maxBorrowApy(undefined)).toBeUndefined()
   })
 })

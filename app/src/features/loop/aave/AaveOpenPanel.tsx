@@ -11,7 +11,7 @@ import { thresholdOf } from '../../../domain/positionBar'
 import { ApyHistory } from '../shared/ApyHistory'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
 import { RateMetric } from '../shared/RateMetric'
-import { adjustedRate, kinkOf, rateOf } from '../../../domain/irm'
+import { adjustedRate, kinkOf, maxBorrowApy, rateOf } from '../../../domain/irm'
 import { useAaveRateSeries } from '../../../protocols/aave/rateSeries'
 import { useRiskSignals } from '../shared/RiskSignals'
 import { canBorrow, eligibleEModes, withEMode, type EModeCategory, type Reserves, type UserState } from '../../../protocols/aave/useMarket'
@@ -756,6 +756,8 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
             apy={apy}
             averageApy={averageApy}
             signals={signals}
+            capitalUsd={Number(capitalBase) / 1e8}
+            maxBorrowApy={maxBorrowApy(debtCurve)}
             maturity={
               pt && pt.discount !== undefined && ptDays !== undefined && !ptExpired
                 ? { days: ptDays, healthFactor: hfAtMaturity(proj.healthFactor, pt.discount, borrowApy, ptDays) }
