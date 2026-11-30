@@ -16,6 +16,7 @@ import { SCAN_CAPACITIES, SCAN_CAPACITY_USD, SCAN_HFS, loadScanner, saveScanner,
 import { morphoMarketsQuery, type MorphoMarket } from '../../protocols/morpho/markets'
 import { scanMorpho, type MorphoScanFlag } from './morphoScan'
 import { ptInfosQuery } from '../../protocols/pendle/pt'
+import { DEPTH_IMPACT, depthKey, ptCapacityUsd, ptDepthQuery, type PtDepth, type PtProbe } from '../../protocols/pendle/depth'
 import { fmtAddress, fmtBonusEnd, fmtDays, fmtLltv, fmtDate, fmtDollars, fmtMaturity, fmtPct, fmtX, ptShortSymbol } from '../../ui/format'
 import { Card, Fold, Notice, Segmented, Skel, Tag, useSlow } from '../../ui/primitives'
 import type { MorphoTab } from '../loop/morpho/MorphoView'
@@ -117,6 +118,8 @@ type Line = {
   nativeApy: number
   rewardsApy: number
   capacityUsd: number
+  /** M2: a PT collateral's Pendle pool, which may cap the capacity */
+  ptDepth?: PtDepth
   /** with an amount: APY before the loop's own effect on the rates, gain a year, estimated days to pay the costs */
   apyBefore?: number
   gainUsd: number
@@ -141,6 +144,11 @@ const ptTag = (expiry: number) => (
     PT · {fmtMaturity(expiry)}
   </Tag>
 )
+/** M2: the capacity of a PT loop is also what its Pendle pool takes both ways at the loop's leverage */
+const capped = (capacityUsd: number, depth: PtDepth | undefined, leverage: number) =>
+  depth ? Math.min(capacityUsd, ptCapacityUsd(depth, leverage)) : capacityUsd
+const depthTag = (market: number, capacity: number) => capacity < market && <Tag key="depth">limité par Pendle</Tag>
+
 const flagTags = (flags: (ScanFlag | MorphoScanFlag)[]) =>
   flags.map((f) => (
     <Tag key={f} tone={FLAG_TAG[f].tone}>
@@ -189,6 +197,12 @@ function ApyBreakdown({ line: l, bonusUrls = [] }: { line: Line; bonusUrls?: str
         )}
       </div>
       <p className="muted small">Taux variables du jour, hors coûts d’entrée et de sortie.</p>
+      {l.ptDepth && (
+        <p className="muted small">
+          Pool Pendle du PT, à {fmtPct(DEPTH_IMPACT, 1)} d’impact : achat {fmtDollars(l.ptDepth.buyUsd, true)}, revente {fmtDollars(l.ptDepth.sellUsd, true)}{' '}
+          (capital max à ce levier : {fmtDollars(ptCapacityUsd(l.ptDepth, l.leverage), true)}).
+        </p>
+      )}
     </div>
   )
 }
@@ -258,6 +272,26 @@ export function Scanner({
   const chainIds = useMemo(() => [...new Set(markets.map((m) => m.chain.id))], [markets])
   const { queries: merkl, data: merklData } = useQueries({ queries: chainIds.map((id) => merklQuery(id)), combine: withData })
   const targetHf = Number(hfText)
+  // M2: the Pendle pool of every PT collateral the rows may show, measured once per network
+  const ptProbes = useMemo(() => {
+    const byChain = new Map<number, Map<string, PtProbe>>()
+    const add = (chainId: number, probe: PtProbe) => {
+      const m = byChain.get(chainId) ?? new Map<string, PtProbe>()
+      m.set(probe.pt.pt.toLowerCase(), probe)
+      byChain.set(chainId, m)
+    }
+    for (const s of snapshotData)
+      for (const r of s?.reserves ?? []) if (r.pt) add(s!.market.chain.id, { pt: r.pt, ptUsd: Number(r.price) / 1e8, ptDecimals: r.token.decimals })
+    morphoNets.forEach((n, i) => {
+      for (const m of morphoListData[i] ?? []) {
+        const pt = morphoPts[i]?.get(m.collateral.address.toLowerCase())
+        if (pt) add(n.chain.id, { pt, ptUsd: m.collateralUsd, ptDecimals: m.collateral.decimals })
+      }
+    })
+    return [...byChain].map(([chainId, m]) => ({ chainId, probes: [...m.values()] }))
+  }, [snapshotData, morphoNets, morphoListData, morphoPts])
+  const { data: depthData } = useQueries({ queries: ptProbes.map((c) => ptDepthQuery(c.chainId, c.probes)), combine: withData })
+  const depths = useMemo(() => new Map(depthData.flatMap((m) => (m ? [...m] : []))), [depthData])
 
   // the parent's handlers are new at every render: the rows call the latest ones without being rebuilt for them
   const picks = useRef({ onPick, onPickMorpho, onPickV4 })
@@ -281,7 +315,9 @@ export function Scanner({
       if (!snapshot) continue
       const campaigns = merklData[chainIds.indexOf(snapshot.market.chain.id)]
       const equityBase = amountUsd !== undefined ? BigInt(Math.round(amountUsd)) * 10n ** 8n : undefined
-      for (const r of scanMarket(snapshot, campaigns, { targetHf, minCapacityBase: LOW_CAPACITY, equityBase }))
+      for (const r of scanMarket(snapshot, campaigns, { targetHf, minCapacityBase: LOW_CAPACITY, equityBase })) {
+        const ptDepth = r.collateral.pt ? depths.get(depthKey(snapshot.market.chain.id, r.collateral.token.address)) : undefined
+        const capacityUsd = capped(Number(r.capacityBase) / 1e8, ptDepth, r.leverage)
         out.push({
           key: `${r.marketId}-${r.collateral.token.address}-${r.debt.token.address}`,
           group: `${r.marketId}-${r.collateral.token.address}-${r.debt.token.address}`,
@@ -312,14 +348,16 @@ export function Scanner({
               </Tag>
             ),
             ...flagTags(r.flags),
+            depthTag(Number(r.capacityBase) / 1e8, capacityUsd),
           ],
           leverage: r.leverage,
           apy: r.apy,
           apyAfterRewards: r.apyAfterRewards,
           nativeApy: r.nativeApy,
           rewardsApy: r.rewardsApy,
-          capacityUsd: Number(r.capacityBase) / 1e8,
-          ...sized(r, Number(r.capacityBase) / 1e8, r.collateral.pt ? 'pt' : r.stable ? 'stable' : r.correlated ? 'correlated' : 'other'),
+          capacityUsd,
+          ptDepth,
+          ...sized(r, capacityUsd, r.collateral.pt ? 'pt' : r.stable ? 'stable' : r.correlated ? 'correlated' : 'other'),
           rewardsEnd: r.rewardsEnd,
           stable: r.stable,
           correlated: r.correlated,
@@ -344,6 +382,7 @@ export function Scanner({
               amount: amountUsd !== undefined ? tokensFor(amountUsd, r.collateral.price) : undefined,
             }),
         })
+      }
     }
     morphoNets.forEach((n, i) => {
       const list = morphoListData[i]
@@ -354,7 +393,9 @@ export function Scanner({
         lowCapacityUsd: LOW_CAPACITY_USD,
         equityUsd: amountUsd,
         merkl: morphoMerklData[i],
-      }))
+      })) {
+        const ptDepth = r.pt ? depths.get(depthKey(n.chain.id, r.market.collateral.address)) : undefined
+        const capacityUsd = capped(r.capacityUsd, ptDepth, r.leverage)
         out.push({
           key: `morpho-${n.chain.id}-${r.market.id}`,
           group: `morpho-${n.chain.id}-${r.market.collateral.address}-${r.market.loan.address}`,
@@ -385,15 +426,17 @@ export function Scanner({
               </Tag>
             ),
             ...flagTags(r.flags),
+            depthTag(r.capacityUsd, capacityUsd),
           ],
           leverage: r.leverage,
           apy: r.apy,
           apyAfterRewards: r.apyAfterRewards,
           nativeApy: r.nativeApy,
           rewardsApy: r.merklApy,
-          capacityUsd: r.capacityUsd,
+          capacityUsd,
+          ptDepth,
           rewardsEnd: r.merkl.endsAt,
-          ...sized(r, r.capacityUsd, r.pt ? 'pt' : r.stable ? 'stable' : r.correlated ? 'correlated' : 'other'),
+          ...sized(r, capacityUsd, r.pt ? 'pt' : r.stable ? 'stable' : r.correlated ? 'correlated' : 'other'),
           stable: r.stable,
           correlated: r.correlated,
           nativeUnknown: r.flags.includes('nativeUnknown'),
@@ -402,6 +445,7 @@ export function Scanner({
           series: n.onchain ? undefined : { kind: 'morpho', chainId: n.chain.id, marketId: r.market.id },
           open: () => picks.current.onPickMorpho(r.market, 'open', r.leverage),
         })
+      }
     })
     for (const r of v4.data ? scanV4(v4.data, { targetHf, equityUsd: amountUsd }) : []) {
       const C = r.collateral
@@ -466,7 +510,7 @@ export function Scanner({
       })
     }
     return out.sort((a, b) => b.apy - a.apy)
-  }, [snapshotData, merklData, chainIds, morphoNets, morphoListData, morphoPts, morphoMerklData, targetHf, amountUsd, v4.data])
+  }, [snapshotData, merklData, chainIds, morphoNets, morphoListData, morphoPts, morphoMerklData, targetHf, amountUsd, v4.data, depths])
 
   // Merkl pages of the Morpho and Aave v4 bonuses, read only on the chains that have one
   const bonusChains = useMemo(
@@ -966,8 +1010,9 @@ export function Scanner({
           </p>
           <p className="muted small">
             Non compté : le coût d’entrée et de sortie (affiché dans la boucle) et les campagnes Merkl à public restreint. La capacité est le capital encore «
-            bouclable » avant que l’actif emprunté manque de liquidité ou atteigne un plafond ; « Capacité min. » masque les paires qui en ont moins (toujours
-            celles sous 1 000 $).
+            bouclable » avant que l’actif emprunté manque de liquidité ou atteigne un plafond ; pour un PT, aussi avant que son achat ou sa revente sur le pool
+            Pendle dépasse 0,5 % d’impact (étiquette « limité par Pendle »). « Capacité min. » masque les paires qui en ont moins (toujours celles sous 1 000
+            $).
           </p>
           <p className="muted small">
             Aave v4 : chaque paire collatéral / dette d’un même spoke, d’après l’API publique d’Aave, au levier qui donne ce health factor avec le facteur de

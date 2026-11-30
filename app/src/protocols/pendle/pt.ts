@@ -36,7 +36,7 @@ const erc20MetaAbi = parseAbi(['function symbol() view returns (string)', 'funct
 /** Aave's PendlePriceCapAdapter (and the fork test feed): what the discount of the PT's Aave price is. */
 export const ptFeedAbi = parseAbi(['function discountRatePerYear() view returns (uint256)', 'function MATURITY() view returns (uint256)'])
 
-const staticAbi = parseAbi([
+export const staticAbi = parseAbi([
   'function swapExactTokenForPtStatic(address market, address tokenIn, uint256 netTokenIn) view returns (uint256 netPtOut, uint256 netSyMinted, uint256 netSyFee, uint256 priceImpact, uint256 exchangeRateAfter)',
   'function swapExactPtForTokenStatic(address market, uint256 exactPtIn, address tokenOut) view returns (uint256 netTokenOut, uint256 netSyToRedeem, uint256 netSyFee, uint256 priceImpact, uint256 exchangeRateAfter)',
   'function redeemPyToTokenStatic(address YT, uint256 netPYToRedeem, address tokenOut) view returns (uint256 netTokenOut)',
