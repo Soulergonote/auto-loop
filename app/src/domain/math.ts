@@ -70,6 +70,16 @@ export function repayForTarget(position: PairPosition, leverageBps: bigint, debt
   return targetDebt < position.debtBase ? fromBase(position.debtBase - targetDebt, debt) : 0n
 }
 
+/**
+ * A loop holds collateral = L x equity and debt = (L - 1) x equity (oracle values), so its health factor is
+ * HF = threshold x L / (L - 1) and the leverage of a health factor is L = HF / (HF - threshold). `threshold`: the
+ * liquidation threshold as a fraction (Aave v3 LT, Morpho LLTV, Aave v4 collateral factor). Infinity when out of reach.
+ */
+export const loopLeverageAtHf = (threshold: number, healthFactor: number) => (healthFactor > threshold ? healthFactor / (healthFactor - threshold) : Infinity)
+
+/** Health factor of a loop at leverage L (Infinity at 1x or below: no debt). */
+export const loopHfAtLeverage = (threshold: number, leverage: number) => (leverage <= 1 ? Infinity : (threshold * leverage) / (leverage - 1))
+
 /** Theoretical maximum leverage allowed by the borrow LTV: 1 / (1 - LTV). */
 export function maxLeverage(ltvBps: number): number {
   return ltvBps >= 10_000 ? Infinity : 1 / (1 - ltvBps / 10_000)

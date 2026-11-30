@@ -5,6 +5,7 @@
  */
 import { v4EndingRewards, type V4Reserve } from '../../protocols/aavev4/reserves'
 import { isCorrelated, isUsdStable } from '../../domain/pairs'
+import { loopLeverageAtHf } from '../../domain/math'
 import { MAX_SCAN_LEVERAGE, MIN_SCAN_LEVERAGE } from './aaveScan'
 import { rateOf } from '../../domain/irm'
 import { v4AdjustedRates } from '../../protocols/aavev4/state'
@@ -39,7 +40,7 @@ export type V4ScanRow = {
 
 /** HF = CF × L / (L − 1), so L = HF / (HF − CF); capped at the leverage of a health factor of 1.02 and at 15x. */
 export function v4LeverageAtHf(collateralFactor: number, targetHf: number): number {
-  const at = (hf: number) => (hf > collateralFactor ? hf / (hf - collateralFactor) : Infinity)
+  const at = (hf: number) => loopLeverageAtHf(collateralFactor, hf)
   return Math.min(at(targetHf), at(SLIDER_HF), MAX_SCAN_LEVERAGE)
 }
 

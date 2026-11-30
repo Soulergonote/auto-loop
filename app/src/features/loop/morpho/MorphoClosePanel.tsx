@@ -215,6 +215,7 @@ export function MorphoClosePanel({ ctx, seedTarget }: { ctx: MorphoCtx; seedTarg
             onChange={setTarget}
             aside={full ? 'tout fermer' : undefined}
             floor={`${fmtX(1)} : tout fermer`}
+            hf={{ threshold: M.lltv, correlated }}
           />
         )}
         <div className="metrics">

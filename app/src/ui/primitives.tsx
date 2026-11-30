@@ -1,9 +1,10 @@
 import { createContext, useContext, useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { AGGREGATORS, aggregatorsFor, type AggregatorChoice, type Market } from '../config'
 import type { Quote } from '../services/quotes/quotes'
-import { fmtAmount, fmtBps, fmtDollars, fmtX } from './format'
+import { fmtAmount, fmtBps, fmtDollars, fmtHf, fmtX } from './format'
 import { extraWorstCaseUsd, isSlippageFailure, nextSlippage, type SlippageBps } from '../domain/slippage'
-import type { Tone } from './tone'
+import { hfTone, type Tone } from './tone'
+import { loopHfAtLeverage, loopLeverageAtHf } from '../domain/math'
 import { useGateStep } from './gate'
 import { HfRing } from './HfRing'
 import { TxProgress, type TxState } from './TxProgress'
@@ -80,6 +81,9 @@ export function Banners({ problems, warnings }: { problems: string[]; warnings: 
   )
 }
 
+/** Health factor of the loop a leverage slider sets: its liquidation threshold (fraction) and its pair type. */
+export type SliderHf = { threshold: number; correlated: boolean }
+
 /** Leverage: a slider with a mark at each whole x, a field to type it, the bounds written beside. */
 export function LeverageSlider({
   label = 'Levier',
@@ -90,6 +94,7 @@ export function LeverageSlider({
   onChange,
   aside,
   floor,
+  hf,
 }: {
   label?: string
   value: number
@@ -101,13 +106,24 @@ export function LeverageSlider({
   aside?: ReactNode
   /** why the slider cannot go lower (the current leverage of the position) */
   floor?: string
+  /** X11: a second field shows the health factor of the chosen leverage; typing one moves the slider to it */
+  hf?: SliderHf
 }) {
   const id = useId()
   const [typed, setTyped] = useState<string>()
+  const [typedHf, setTypedHf] = useState<string>()
+  const clamp = (x: number) => Math.min(max, Math.max(min, Math.round(x / step) * step))
+  // a target at or under what the slider reaches (HF only nears the threshold) gives its maximum
+  const commitHf = (t: string) => {
+    const x = Number(t.replace(',', '.'))
+    if (hf && Number.isFinite(x) && x > 0) onChange(clamp(Math.min(loopLeverageAtHf(hf.threshold, x), max)))
+    setTypedHf(undefined)
+  }
+  const hfNow = hf ? loopHfAtLeverage(hf.threshold, value) : undefined
   const marks = Array.from({ length: Math.floor(max) - Math.ceil(min) + 1 }, (_, i) => Math.ceil(min) + i)
   const commit = (t: string) => {
     const x = Number(t.replace(',', '.'))
-    if (Number.isFinite(x) && x > 0) onChange(Math.min(max, Math.max(min, Math.round(x / step) * step)))
+    if (Number.isFinite(x) && x > 0) onChange(clamp(x))
     setTyped(undefined)
   }
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0
@@ -129,6 +145,20 @@ export function LeverageSlider({
           onBlur={(e) => commit(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && commit((e.target as HTMLInputElement).value)}
         />
+        {hf && hfNow !== undefined && (
+          <label className={`lev-hf ${hfTone(hfNow, hf.correlated) ?? ''}`}>
+            <span>HF</span>
+            <input
+              className="lev-input"
+              inputMode="decimal"
+              aria-label="Health factor visé"
+              value={typedHf ?? fmtHf(hfNow)}
+              onChange={(e) => setTypedHf(e.target.value)}
+              onBlur={(e) => commitHf(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && commitHf((e.target as HTMLInputElement).value)}
+            />
+          </label>
+        )}
         <div className="lev-track">
           <input
             type="range"

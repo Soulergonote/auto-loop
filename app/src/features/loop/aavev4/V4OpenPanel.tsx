@@ -417,6 +417,7 @@ export function V4OpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: V4Ctx; see
               </>
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
+            hf={{ threshold: cf, correlated }}
           />
         </div>
 

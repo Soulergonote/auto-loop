@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { parseUnits, toFunctionSelector, toFunctionSignature } from 'viem'
 import {
   repayForTarget,
+  loopHfAtLeverage,
+  loopLeverageAtHf,
   collateralToSellForRepay,
   extraDebtForTarget,
   positionLeverage,
@@ -163,5 +165,15 @@ describe('increasing an existing position', () => {
     expect(repayForTarget(pos, 30_000n, usd)).toBe(4000n * 10n ** 6n) // 3x: debt 2 000 $
     expect(repayForTarget(pos, 10_000n, usd)).toBe(6000n * 10n ** 6n) // 1x: everything
     expect(repayForTarget(pos, 80_000n, usd)).toBe(0n) // already below
+  })
+})
+
+describe('loop health factor and leverage (X11)', () => {
+  it('goes back and forth between leverage and health factor', () => {
+    expect(loopHfAtLeverage(0.95, 10)).toBeCloseTo((0.95 * 10) / 9)
+    expect(loopLeverageAtHf(0.95, loopHfAtLeverage(0.95, 7.3))).toBeCloseTo(7.3)
+    expect(loopHfAtLeverage(0.95, 1)).toBe(Infinity)
+    // a health factor at or under the threshold is never reached
+    expect(loopLeverageAtHf(0.95, 0.95)).toBe(Infinity)
   })
 })

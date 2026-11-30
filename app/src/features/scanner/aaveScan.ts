@@ -4,7 +4,7 @@
  * position would qualify for).
  * Pure functions over a market snapshot, so they can be tested without a chain.
  */
-import { maxLeverage, netApy } from '../../domain/math'
+import { loopHfAtLeverage, loopLeverageAtHf, maxLeverage, netApy } from '../../domain/math'
 import { aaveRatesAfter } from '../../domain/irm'
 import { campaignYields, campaignsForPair, eligibleForPosition, endingRewards, type Campaign } from '../../services/merkl'
 import { loopNativeApy } from '../../services/yield/nativeYield'
@@ -24,14 +24,12 @@ export const MIN_SCAN_LEVERAGE = 1.05
  * what the LTV lets Aave mint.
  */
 export function leverageAtHf(liquidationThresholdBps: number, ltvBps: number, targetHf: number): number {
-  const lt = liquidationThresholdBps / 10_000
-  const byHf = targetHf > lt ? targetHf / (targetHf - lt) : Infinity
-  return Math.min(byHf, maxLeverage(ltvBps) * LTV_MARGIN, MAX_SCAN_LEVERAGE)
+  return Math.min(loopLeverageAtHf(liquidationThresholdBps / 10_000, targetHf), maxLeverage(ltvBps) * LTV_MARGIN, MAX_SCAN_LEVERAGE)
 }
 
 /** Health factor of such a loop at leverage L (Infinity without debt). */
 export function hfAtLeverage(liquidationThresholdBps: number, leverage: number): number {
-  return leverage <= 1 ? Infinity : ((liquidationThresholdBps / 10_000) * leverage) / (leverage - 1)
+  return loopHfAtLeverage(liquidationThresholdBps / 10_000, leverage)
 }
 
 /** nativeUnknown: priced above its base like a yield-bearing token, but its adapter gives no rate to count */

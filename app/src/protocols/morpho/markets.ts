@@ -13,7 +13,7 @@ import type { RateCurve } from '../../domain/irm'
 import { erc20Abi, morphoAbi, morphoIrmAbi, morphoOracleAbi } from '../../chain/abi'
 import { MORPHO_NETWORKS, type Token } from '../../config'
 import { fetchOnchainMarkets, readMarketsOnchain, type MarketEntry } from './onchain'
-import type { Side } from '../../domain/math'
+import { loopLeverageAtHf, type Side } from '../../domain/math'
 import { morphoPages, type RestMarket, type RestUserPosition } from './api'
 import type { NativeYield } from '../../services/yield/nativeYield'
 import { readTokenYields } from '../../services/yield/tokenYield'
@@ -333,7 +333,7 @@ export async function readMorphoState(chainId: number, morpho: Address, m: Morph
 export const maxMorphoLeverage = (lltv: number) => (lltv >= 1 ? Infinity : 1 / (1 - lltv))
 
 /** Leverage of a loop whose health factor is `hf`: HF = LLTV x L / (L - 1), so L = HF / (HF - LLTV). */
-export const leverageAtMorphoHf = (lltv: number, hf: number) => (hf > lltv ? hf / (hf - lltv) : Infinity)
+export const leverageAtMorphoHf = loopLeverageAtHf
 
 /** Leverage of a position: collateral value / (collateral value - debt). */
 export function morphoLeverage(collateral: bigint, debt: bigint, price: bigint): number {

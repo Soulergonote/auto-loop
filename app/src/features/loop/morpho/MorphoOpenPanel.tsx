@@ -451,6 +451,7 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
               </>
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
+            hf={{ threshold: M.lltv, correlated }}
           />
         </div>
 
