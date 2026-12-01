@@ -214,8 +214,8 @@ export function LeverageSlider({
         </span>
         {zones && thresholds && zones.warnFrom < max && (
           <span className="lev-zones">
-            HF sous {fmtHf(thresholds.ok)} dès {fmtX(Math.max(min, zones.warnFrom))}
-            {zones.badFrom < max && ` · sous ${fmtHf(thresholds.bad)} dès ${fmtX(Math.max(min, zones.badFrom))}`}
+            HF {fmtHf(thresholds.ok)} à {fmtX(Math.max(min, zones.warnFrom))}
+            {zones.badFrom < max && ` · ${fmtHf(thresholds.bad)} à ${fmtX(Math.max(min, zones.badFrom))}`}
           </span>
         )}
       </div>
