@@ -244,17 +244,22 @@ input[type='checkbox']:focus-visible { outline: 3px solid var(--act); outline-of
 @media (max-width: 732px) { .tabs .segmented button { flex-basis: 30%; } }
 
 /* leverage slider: white track filled with the action colour, a white handle with its hard shadow, a tick per whole x */
-.lev-row { display: flex; align-items: flex-start; gap: var(--s3); }
 .lev-input { width: 76px; flex: none; text-align: center; font-weight: 700; }
 .lev-track { flex: 1; min-width: 0; padding-top: 7px; }
-/* X11: the health factor of the chosen leverage, typed to set it; amber or red fill like a tile when under the thresholds */
-.lev-hf { position: relative; flex: none; display: flex; }
-.lev-hf > span { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); font-size: var(--t-label); color: var(--muted); pointer-events: none; }
-.lev-hf .lev-input { width: 84px; padding-left: 24px; }
-.lev-hf.warn .lev-input { background: var(--warn-bg); }
-.lev-hf.bad .lev-input { background: var(--bad-bg); }
-/* narrow screens: the two fields on one line, the track under them */
-@media (max-width: 732px) { .lev-row:has(.lev-hf) { flex-wrap: wrap; } .lev-row:has(.lev-hf) .lev-track { flex-basis: 100%; } }
+/* X11: the leverage and the health factor it gives, each with its label above like any field, the notes on their
+   right, the track under them at full width */
+.lev-grid { display: grid; grid-template-columns: 76px 84px minmax(0, 1fr); grid-template-areas: 'l1 l2 aside' 'i1 i2 aside' 'track track track'; gap: var(--s2) var(--s3); }
+.lev-grid.nohf { grid-template-columns: 76px minmax(0, 1fr); grid-template-areas: 'l1 aside' 'i1 aside' 'track track'; }
+.lev-label { font-size: var(--t-label); font-weight: 600; color: var(--muted); }
+.lev-l1 { grid-area: l1; }
+.lev-l2 { grid-area: l2; }
+.lev-i1 { grid-area: i1; }
+.lev-i2 { grid-area: i2; }
+.lev-aside { grid-area: aside; align-self: end; text-align: right; font-weight: 400; padding-bottom: var(--s1); }
+.lev-grid .lev-track { grid-area: track; padding-top: var(--s1); }
+.lev-grid .lev-input { width: 100%; }
+.lev-input.warn { background: var(--warn-bg); }
+.lev-input.bad { background: var(--bad-bg); }
 input[type='range'] {
   -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 14px; min-height: 0; padding: 0; margin: 0;
   border: var(--bw) solid var(--ink); border-radius: var(--r-sm);
@@ -266,10 +271,8 @@ input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20p
 input[type='range']::-moz-range-thumb { width: 16px; height: 22px; background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--sh-sm); cursor: grab; }
 .lev-ticks { position: relative; height: 6px; margin-top: 3px; }
 .lev-ticks i { position: absolute; top: 0; width: 1.5px; height: 6px; background: var(--ink); }
-/* U7: amber then pale red under the track where the health factor falls under the charter's thresholds, with the
-   leverages written under it (no colour without a number); named marks (« Scanner », « actuel ») as a small flag */
-.lev-ticks.zoned { height: 8px; border-radius: var(--r-xs); }
-.lev-ticks.zoned i { height: 8px; }
+/* U7: the track turns amber then red where the health factor falls under the charter's thresholds (zonedTrack in
+   primitives.tsx), those leverages written under it (no colour without a number); named marks as a small flag */
 .lev-marks { position: relative; height: 16px; margin-top: 2px; }
 .lev-marks span { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--t-label); line-height: 14px; padding: 0 4px; border: var(--bw-sm) solid var(--ink); border-radius: var(--r-xs); background: var(--white); white-space: nowrap; }
 .lev-zones { display: block; font-size: var(--t-label); color: var(--muted); margin-top: 2px; }

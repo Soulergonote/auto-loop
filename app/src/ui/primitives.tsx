@@ -81,6 +81,18 @@ export function Banners({ problems, warnings }: { problems: string[]; warnings: 
   )
 }
 
+/**
+ * U7: background of a zoned leverage track, positions in % of the track. Two layers: up to the handle (`fill`), the
+ * action colour then deep amber and red; beyond it, white then pale amber and pale red. The first layer is only
+ * `fill` wide, so its stops are scaled to it.
+ */
+function zonedTrack(warn: number, bad: number, fill: number): string {
+  const s = (x: number) => `${fill > 0 ? ((x / fill) * 100).toFixed(2) : 0}%`
+  const deep = `linear-gradient(to right, var(--act) ${s(warn)}, var(--warn-arc) ${s(warn)} ${s(bad)}, var(--bad) ${s(bad)}) no-repeat 0 0 / ${fill.toFixed(2)}% 100%`
+  const pale = `linear-gradient(to right, var(--white) ${warn.toFixed(2)}%, var(--warn-bg) ${warn.toFixed(2)}% ${bad.toFixed(2)}%, var(--bad-bg) ${bad.toFixed(2)}%)`
+  return `${deep}, ${pale}`
+}
+
 /** Health factor of the loop a leverage slider sets: its liquidation threshold (fraction) and its pair type. */
 export type SliderHf = { threshold: number; correlated: boolean }
 
@@ -131,82 +143,81 @@ export function LeverageSlider({
   }
   const fill = max > min ? ((value - min) / (max - min)) * 100 : 0
   const at = (x: number) => `calc(${(((x - min) / (max - min)) * 100).toFixed(2)}% - ${(((x - min) / (max - min)) * 20 - 10).toFixed(2)}px)`
-  // U7: where the health factor falls under the charter's amber and red thresholds, painted under the track
+  // U7: where the health factor falls under the charter's amber and red thresholds, painted on the track behind the
+  // handle: pale ahead of it, deep up to it (the action colour where the health factor stays green)
   const thresholds = hf && hfThresholds(hf.correlated)
   const zones = hf && thresholds && max > min ? leverageZones(hf.threshold, thresholds) : undefined
-  const inside = (x: number) => Math.min(max, Math.max(min, x))
-  const band =
-    zones && zones.warnFrom < max
-      ? `linear-gradient(to right, transparent ${at(inside(zones.warnFrom))}, var(--warn-bg) ${at(inside(zones.warnFrom))} ${at(inside(zones.badFrom))}, var(--bad-bg) ${at(inside(zones.badFrom))})`
-      : undefined
+  const pos = (x: number) => Math.min(100, Math.max(0, ((x - min) / (max - min)) * 100))
+  const track = zones && zones.warnFrom < max ? zonedTrack(pos(zones.warnFrom), pos(zones.badFrom), fill) : undefined
   const shownMarks = max > min ? marks.filter((m) => Number.isFinite(m.at) && m.at >= min && m.at <= max) : []
   return (
-    <div className="field">
-      <span>
-        <label htmlFor={`${id}-n`}>{label}</label>
-        {aside && <span className="small">{aside}</span>}
-      </span>
-      <div className="lev-row">
+    <div className={`field lev-grid ${hf ? '' : 'nohf'}`}>
+      <label className="lev-label lev-l1" htmlFor={`${id}-n`}>
+        {label}
+      </label>
+      {hf && (
+        <label className="lev-label lev-l2" htmlFor={`${id}-hf`}>
+          HF visé
+        </label>
+      )}
+      {aside && <span className="lev-label lev-aside small">{aside}</span>}
+      <input
+        id={`${id}-n`}
+        className="lev-input lev-i1"
+        inputMode="decimal"
+        aria-label={`${label} (x)`}
+        value={typed ?? String(Math.round(value * 100) / 100)}
+        onChange={(e) => setTyped(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && commit((e.target as HTMLInputElement).value)}
+      />
+      {hf && hfNow !== undefined && (
         <input
-          id={`${id}-n`}
-          className="lev-input"
+          id={`${id}-hf`}
+          className={`lev-input lev-i2 ${hfTone(hfNow, hf.correlated) ?? ''}`}
           inputMode="decimal"
-          aria-label={`${label} (x)`}
-          value={typed ?? String(Math.round(value * 100) / 100)}
-          onChange={(e) => setTyped(e.target.value)}
-          onBlur={(e) => commit(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && commit((e.target as HTMLInputElement).value)}
+          aria-label="Health factor visé"
+          value={typedHf ?? fmtHf(hfNow)}
+          onChange={(e) => setTypedHf(e.target.value)}
+          onBlur={(e) => commitHf(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && commitHf((e.target as HTMLInputElement).value)}
         />
-        {hf && hfNow !== undefined && (
-          <label className={`lev-hf ${hfTone(hfNow, hf.correlated) ?? ''}`}>
-            <span>HF</span>
-            <input
-              className="lev-input"
-              inputMode="decimal"
-              aria-label="Health factor visé"
-              value={typedHf ?? fmtHf(hfNow)}
-              onChange={(e) => setTypedHf(e.target.value)}
-              onBlur={(e) => commitHf(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && commitHf((e.target as HTMLInputElement).value)}
-            />
-          </label>
-        )}
-        <div className="lev-track">
-          <input
-            type="range"
-            aria-label={label}
-            min={min}
-            max={max}
-            step={step}
-            value={value}
-            style={{ '--fill': `${fill.toFixed(2)}%` } as CSSProperties}
-            onChange={(e) => onChange(Number(e.target.value))}
-          />
-          <div className={`lev-ticks ${band ? 'zoned' : ''}`} aria-hidden="true" style={band ? { backgroundImage: band } : undefined}>
-            {ticks.map((m) => (
-              <i key={m} style={{ left: at(m) }} />
+      )}
+      <div className="lev-track">
+        <input
+          type="range"
+          aria-label={label}
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          style={(track ? { background: track } : { '--fill': `${fill.toFixed(2)}%` }) as CSSProperties}
+          onChange={(e) => onChange(Number(e.target.value))}
+        />
+        <div className="lev-ticks" aria-hidden="true">
+          {ticks.map((m) => (
+            <i key={m} style={{ left: at(m) }} />
+          ))}
+        </div>
+        {shownMarks.length > 0 && (
+          <div className="lev-marks">
+            {shownMarks.map((m) => (
+              <span key={m.label} style={{ left: at(m.at) }} title={`${m.label} : ${fmtX(m.at)}`}>
+                {m.label}
+              </span>
             ))}
           </div>
-          {shownMarks.length > 0 && (
-            <div className="lev-marks">
-              {shownMarks.map((m) => (
-                <span key={m.label} style={{ left: at(m.at) }} title={`${m.label} : ${fmtX(m.at)}`}>
-                  {m.label}
-                </span>
-              ))}
-            </div>
-          )}
-          <span className="lev-bounds">
-            <span>{floor ?? fmtX(min)}</span>
-            <span>{fmtX(max)}</span>
+        )}
+        <span className="lev-bounds">
+          <span>{floor ?? fmtX(min)}</span>
+          <span>{fmtX(max)}</span>
+        </span>
+        {zones && thresholds && zones.warnFrom < max && (
+          <span className="lev-zones">
+            HF sous {fmtHf(thresholds.ok)} dès {fmtX(Math.max(min, zones.warnFrom))}
+            {zones.badFrom < max && ` · sous ${fmtHf(thresholds.bad)} dès ${fmtX(Math.max(min, zones.badFrom))}`}
           </span>
-          {zones && thresholds && zones.warnFrom < max && (
-            <span className="lev-zones">
-              HF sous {fmtHf(thresholds.ok)} dès {fmtX(Math.max(min, zones.warnFrom))}
-              {zones.badFrom < max && ` · sous ${fmtHf(thresholds.bad)} dès ${fmtX(Math.max(min, zones.badFrom))}`}
-            </span>
-          )}
-        </div>
+        )}
       </div>
     </div>
   )
