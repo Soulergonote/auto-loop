@@ -35,6 +35,8 @@ export function SigningRecap() {
           {w}
         </div>
       ))}
+      {/* a batch has lines too: which account acts (a Safe) */}
+      {recap.calls && <Lines recap={recap} />}
       {recap.calls ? (
         <ol className="recap-calls">
           {recap.calls.map((c, i) => (
