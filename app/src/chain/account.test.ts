@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { accountBadge, accountKindOf, accountLines, canSignAsKey, signatureRefusal, type AccountInfo } from './account'
 
-const SAFE = '0x1111111111111111111111111111111111111111'
-const OWNER = '0x2222222222222222222222222222222222222222'
-const safe = (threshold: number, owners = [OWNER]): AccountInfo => ({ kind: 'contract', safe: { threshold, owners, version: '1.4.1' } })
+const SAFE = '0x1111111111111111111111111111111111111111' as const
+const OWNER = '0x2222222222222222222222222222222222222222' as const
+const safe = (threshold: number, owners: `0x${string}`[] = [OWNER]): AccountInfo => ({ kind: 'contract', safe: { threshold, owners, version: '1.4.1' } })
 
 describe('account kind', () => {
   it('tells a key, an EIP-7702 delegation and a contract apart', () => {

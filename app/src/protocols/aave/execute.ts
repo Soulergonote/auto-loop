@@ -2,7 +2,8 @@ import { encodeFunctionData, maxUint256, zeroAddress, type Address, type Hash, t
 import { simulateContract, waitForTransactionReceipt } from '@wagmi/core'
 import { walletWriteContract } from '../../chain/wallet'
 import { wagmiConfig } from '../../chain/wagmi'
-import { erc20Abi, executorAbi, executorAbiV1, poolAbi, wrappedNativeAbi } from '../../chain/abi'
+import { debtTokenAbi, erc20Abi, executorAbi, executorAbiV1, poolAbi, wrappedNativeAbi } from '../../chain/abi'
+import { userTx } from '../../chain/send'
 import { quoteSteps, type Quote } from '../../services/quotes/quotes'
 import { signATokenPermit, signDelegation, type ExecutorSignature } from './signatures'
 import { aTokensToApprove, swapCollateralArgs, type SwapCollateralPlan } from './swapCollateral'
@@ -194,8 +195,50 @@ async function setEMode(p: OpenPlan, categoryId: number, onStep: Progress) {
   if (receipt.status !== 'success') throw new Error('Le changement d’eMode a échoué')
 }
 
-/** Opens the position: eMode switch if needed, approval if needed, credit delegation by signature if needed, then one transaction. */
-export async function executeOpen(p: OpenPlan, onStep: Progress): Promise<Hash> {
+/** How the executor gets its allowance without a batch: a signature (an account without code) or transactions. */
+export type SendOptions = { /** false: an account with code (a Safe), which cannot sign the protocol's messages */ sign?: boolean }
+
+/** Sends the executor call and waits for it. */
+async function sendAndWait(chainId: number, user: Address, executor: Address, c: Call, onStep: Progress, what: string): Promise<Hash> {
+  const hash = await send(chainId, user, executor, c, onStep, what)
+  onStep('En attente d’inclusion…')
+  const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId, hash })
+  if (receipt.status !== 'success') throw new Error('La transaction a échoué')
+  return hash
+}
+
+/**
+ * For an account that cannot sign (a Safe without batches): the allowance by a transaction, the call, then the
+ * allowance back to what it was, whatever the call did.
+ */
+async function withAllowanceTx(
+  p: { chainId: number; user: Address; executor: Address },
+  a: { kind: 'erc20' | 'delegation'; token: Address; amount: bigint; previous: bigint; what: string },
+  onStep: Progress,
+  run: () => Promise<Hash>,
+): Promise<Hash> {
+  const set = (amount: bigint, what: string) =>
+    userTx(
+      { chainId: p.chainId, user: p.user },
+      a.kind === 'erc20'
+        ? { address: a.token, abi: erc20Abi, functionName: 'approve', args: [p.executor, amount] }
+        : { address: a.token, abi: debtTokenAbi, functionName: 'approveDelegation', args: [p.executor, amount] },
+      what,
+      onStep,
+    )
+  await set(a.amount, a.what)
+  try {
+    return await run()
+  } finally {
+    await set(a.previous, a.kind === 'erc20' ? 'Retour de l’approbation à sa valeur d’avant' : 'Retour de la délégation à sa valeur d’avant')
+  }
+}
+
+/**
+ * Opens the position: eMode switch if needed, approval if needed, credit delegation if needed (a signature, or a
+ * transaction taken back after the call for an account that cannot sign), then one transaction.
+ */
+export async function executeOpen(p: OpenPlan, onStep: Progress, opts: SendOptions = {}): Promise<Hash> {
   if (p.quote.simulated || p.capitalQuote?.simulated) throw new Error('Devis simulé : impossible à exécuter')
   openCall(p) // checks the plan before anything is signed
   if (p.eModeTarget !== undefined) await setEMode(p, p.eModeTarget, onStep)
@@ -204,37 +247,29 @@ export async function executeOpen(p: OpenPlan, onStep: Progress): Promise<Hash> 
     await approve(p.chainId, capitalTokenOf(p), p.executor, p.initialCollateral, p.user, onStep)
   }
 
-  let hash: Hash
-  if (p.borrowAllowance >= p.debtAmount) {
-    hash = await send(p.chainId, p.user, p.executor, openCall(p), onStep, 'l’ouverture')
-  } else {
-    onStep('Signature de la délégation de crédit…')
-    const sig = await signDelegation(p.chainId, p.user, p.variableDebtToken, p.executor, p.debtAmount)
-    hash = await send(p.chainId, p.user, p.executor, openCall(p, sig), onStep, 'l’ouverture')
+  const run = (sig?: ExecutorSignature) => sendAndWait(p.chainId, p.user, p.executor, openCall(p, sig), onStep, 'l’ouverture')
+  if (p.borrowAllowance >= p.debtAmount) return run()
+  if (opts.sign === false) {
+    const a = { kind: 'delegation' as const, token: p.variableDebtToken, amount: p.debtAmount, previous: p.borrowAllowance, what: 'Délégation de crédit' }
+    return withAllowanceTx(p, a, onStep, () => run())
   }
-  onStep('En attente d’inclusion…')
-  const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: p.chainId, hash })
-  if (receipt.status !== 'success') throw new Error('La transaction a échoué')
-  return hash
+  onStep('Signature de la délégation de crédit…')
+  return run(await signDelegation(p.chainId, p.user, p.variableDebtToken, p.executor, p.debtAmount))
 }
 
-/** Closes (fully or partially): aToken permit by signature if needed, then one transaction. */
-export async function executeClose(p: ClosePlan, onStep: Progress): Promise<Hash> {
+/** Closes (fully or partially): aToken permit if needed (a signature, or a transaction taken back after), then one transaction. */
+export async function executeClose(p: ClosePlan, onStep: Progress, opts: SendOptions = {}): Promise<Hash> {
   if (p.quote.simulated) throw new Error('Devis simulé : impossible à exécuter')
-  let hash: Hash
-  if (p.aTokenAllowance >= p.aTokensNeeded) {
-    hash = await send(p.chainId, p.user, p.executor, closeCall(p), onStep, 'la fermeture')
-  } else {
-    onStep('Signature de l’autorisation sur les aTokens…')
-    // a little headroom: aToken balances grow every block
-    const value = p.full ? (p.aTokensNeeded * 1001n) / 1000n : p.aTokensNeeded
-    const sig = await signATokenPermit(p.chainId, p.user, p.aToken, p.executor, value)
-    hash = await send(p.chainId, p.user, p.executor, closeCall(p, sig), onStep, 'la fermeture')
+  const run = (sig?: ExecutorSignature) => sendAndWait(p.chainId, p.user, p.executor, closeCall(p, sig), onStep, 'la fermeture')
+  if (p.aTokenAllowance >= p.aTokensNeeded) return run()
+  // a little headroom: aToken balances grow every block
+  const value = p.full ? (p.aTokensNeeded * 1001n) / 1000n : p.aTokensNeeded
+  if (opts.sign === false) {
+    const a = { kind: 'erc20' as const, token: p.aToken, amount: value, previous: p.aTokenAllowance, what: 'Approbation des aTokens' }
+    return withAllowanceTx(p, a, onStep, () => run())
   }
-  onStep('En attente d’inclusion…')
-  const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: p.chainId, hash })
-  if (receipt.status !== 'success') throw new Error('La transaction a échoué')
-  return hash
+  onStep('Signature de l’autorisation sur les aTokens…')
+  return run(await signATokenPermit(p.chainId, p.user, p.aToken, p.executor, value))
 }
 
 export function swapCollateralCall(p: SwapCollateralPlan, sig?: ExecutorSignature): Call {
@@ -242,19 +277,18 @@ export function swapCollateralCall(p: SwapCollateralPlan, sig?: ExecutorSignatur
   return { abi: executorAbi, functionName: sig ? 'swapCollateralWithSig' : 'swapCollateral', args: sig ? [args, sig] : [args] }
 }
 
-/** Changes the collateral: aToken permit by signature if needed, then one transaction. */
-export async function executeSwapCollateral(p: SwapCollateralPlan, onStep: Progress): Promise<Hash> {
+/** Changes the collateral: aToken permit if needed (a signature, or a transaction taken back after), then one transaction. */
+export async function executeSwapCollateral(p: SwapCollateralPlan, onStep: Progress, opts: SendOptions = {}): Promise<Hash> {
   const need = aTokensToApprove(p)
-  let call = swapCollateralCall(p) // checks the plan before anything is signed
-  if (p.aTokenAllowance < need) {
-    onStep('Signature de l’autorisation sur les aTokens…')
-    call = swapCollateralCall(p, await signATokenPermit(p.chainId, p.user, p.fromAToken, p.executor, need))
+  swapCollateralCall(p) // checks the plan before anything is signed
+  const run = (sig?: ExecutorSignature) => sendAndWait(p.chainId, p.user, p.executor, swapCollateralCall(p, sig), onStep, 'du changement de collatéral')
+  if (p.aTokenAllowance >= need) return run()
+  if (opts.sign === false) {
+    const a = { kind: 'erc20' as const, token: p.fromAToken, amount: need, previous: p.aTokenAllowance, what: 'Approbation des aTokens' }
+    return withAllowanceTx(p, a, onStep, () => run())
   }
-  const hash = await send(p.chainId, p.user, p.executor, call, onStep, 'du changement de collatéral')
-  onStep('En attente d’inclusion…')
-  const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: p.chainId, hash })
-  if (receipt.status !== 'success') throw new Error('La transaction a échoué')
-  return hash
+  onStep('Signature de l’autorisation sur les aTokens…')
+  return run(await signATokenPermit(p.chainId, p.user, p.fromAToken, p.executor, need))
 }
 
 export function swapDebtCall(p: SwapDebtPlan, sig?: ExecutorSignature): Call {
@@ -262,16 +296,15 @@ export function swapDebtCall(p: SwapDebtPlan, sig?: ExecutorSignature): Call {
   return { abi: executorAbi, functionName: sig ? 'swapDebtWithSig' : 'swapDebt', args: sig ? [args, sig] : [args] }
 }
 
-/** Changes the debt asset: credit delegation of the new one by signature if needed, then one transaction. */
-export async function executeSwapDebt(p: SwapDebtPlan, onStep: Progress): Promise<Hash> {
-  let call = swapDebtCall(p) // checks the plan before anything is signed
-  if (p.borrowAllowance < p.newDebtAmount) {
-    onStep('Signature de la délégation de crédit…')
-    call = swapDebtCall(p, await signDelegation(p.chainId, p.user, p.toDebtToken, p.executor, p.newDebtAmount))
+/** Changes the debt asset: credit delegation of the new one if needed (a signature, or a transaction taken back after), then one transaction. */
+export async function executeSwapDebt(p: SwapDebtPlan, onStep: Progress, opts: SendOptions = {}): Promise<Hash> {
+  swapDebtCall(p) // checks the plan before anything is signed
+  const run = (sig?: ExecutorSignature) => sendAndWait(p.chainId, p.user, p.executor, swapDebtCall(p, sig), onStep, 'du changement de dette')
+  if (p.borrowAllowance >= p.newDebtAmount) return run()
+  if (opts.sign === false) {
+    const a = { kind: 'delegation' as const, token: p.toDebtToken, amount: p.newDebtAmount, previous: p.borrowAllowance, what: 'Délégation d’emprunt' }
+    return withAllowanceTx(p, a, onStep, () => run())
   }
-  const hash = await send(p.chainId, p.user, p.executor, call, onStep, 'du changement de dette')
-  onStep('En attente d’inclusion…')
-  const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: p.chainId, hash })
-  if (receipt.status !== 'success') throw new Error('La transaction a échoué')
-  return hash
+  onStep('Signature de la délégation de crédit…')
+  return run(await signDelegation(p.chainId, p.user, p.toDebtToken, p.executor, p.newDebtAmount))
 }

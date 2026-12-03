@@ -13,6 +13,7 @@ import { GAS_UNITS, GAS_UNITS_PT, swapCostBase, swapLoss, swapLossProblem } from
 import { encodeCall, executeSwapCollateral, swapCollateralCall } from '../../../protocols/aave/execute'
 import { executeSwapCollateralBatch } from '../../../protocols/aave/batch'
 import { useAtomicBatch } from '../../../chain/batch'
+import { useCanSign } from '../../../chain/account'
 import {
   aTokensToApprove,
   flashAmountFor,
@@ -93,6 +94,8 @@ export function SwapCollateralPanel({
   const tx = useTxAction<{ ok: boolean; text: string; hash?: Hash; to?: Token; details?: string[] }>()
   const { busy, setBusy, result, setResult, run } = tx
   const batch = useAtomicBatch(market.chain.id, account) === true
+  // an account with code (a Safe) without batches gives its allowances by transaction instead of a signature
+  const sign = useCanSign(market.chain.id, account)
   const gasPrice = useGasPrice({ chainId: market.chain.id, query: { refetchInterval: 30_000 } })
   // the reserves' rate curves, for the rates right after the swap
   const snapshot = useQuery(snapshotQuery(market))
@@ -239,7 +242,7 @@ export function SwapCollateralPanel({
       const fresh = await getQuote(quoteReq!)
       if (fresh.simulated) throw new Error('Plus de devis réel disponible')
       const p = plan(fresh)!
-      const hash = batch ? await executeSwapCollateralBatch(p, setBusy) : await executeSwapCollateral(p, setBusy)
+      const hash = batch ? await executeSwapCollateralBatch(p, setBusy) : await executeSwapCollateral(p, setBusy, { sign })
       // what the contract really withdrew and supplied, instead of the estimate
       const outcome = await readOutcome(market.chain.id, hash, p.executor, p.user)
       const expected = fresh.buyAmount - (flashLoanOwed(p.toAmount, premiumBps) - p.toAmount)
@@ -257,8 +260,17 @@ export function SwapCollateralPanel({
         ...(needsPermit ? [{ label: `Remettre l’autorisation des a${C.token.symbol} à sa valeur` }] : []),
       ]
     : [
-        ...(needsPermit ? [{ label: `Signer l’autorisation sur les a${C.token.symbol} (signature, sans gas)` }] : []),
+        ...(needsPermit
+          ? [
+              {
+                label: sign
+                  ? `Signer l’autorisation sur les a${C.token.symbol} (signature, sans gas)`
+                  : `Autoriser le contrat à prendre ces a${C.token.symbol} (transaction)`,
+              },
+            ]
+          : []),
         { label: 'Signer la transaction : flash loan, dépôt, retrait et swap en une fois' },
+        ...(needsPermit && !sign ? [{ label: `Remettre l’autorisation des a${C.token.symbol} à sa valeur (transaction)` }] : []),
       ]
 
   const summary = (
