@@ -38,6 +38,7 @@ import { GAS_UNITS_PT, breakEvenDays, horizonApy, loopCosts, swapCostBase, swapL
 import { encodeCall, executeOpen, openCall, type OpenPlan } from '../../../protocols/aave/execute'
 import { executeOpenBatch } from '../../../protocols/aave/batch'
 import { useAtomicBatch } from '../../../chain/batch'
+import { useCanSign } from '../../../chain/account'
 import { capitalKind, useWalletTokens, walletValue, type WalletToken } from '../../../chain/walletTokens'
 import { outcomeLines, readOutcome } from '../../../chain/outcome'
 import { fmtAmount, fmtBonusEnd, fmtDate, fmtDays, fmtHf, fmtPct, fmtPrice, fmtUsd, fmtX, ptShortSymbol } from '../../../ui/format'
@@ -122,6 +123,8 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
   const gasPrice = useGasPrice({ chainId: market.chain.id, query: { refetchInterval: 30_000 } })
   // a wallet that sends atomic batches: eMode, approval, delegation, open and allowances back in one confirmation
   const batch = useAtomicBatch(market.chain.id, account) === true
+  // an account with code (a Safe) without batches gives its allowances by transaction instead of a signature
+  const sign = useCanSign(market.chain.id, account)
   const tx = useTxAction()
   const { busy, setBusy, result, setResult, run } = tx
 
@@ -503,7 +506,7 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
       const [fresh, freshCapital] = await Promise.all([getQuote(quoteReq!), capitalReq ? getQuote(capitalReq) : undefined])
       if (fresh.simulated || freshCapital?.simulated) throw new Error('Plus de devis réel disponible')
       const p = plan(fresh, freshCapital)!
-      const hash = batch ? await executeOpenBatch(p, setBusy) : await executeOpen(p, setBusy)
+      const hash = batch ? await executeOpenBatch(p, setBusy) : await executeOpen(p, setBusy, { sign })
       // v2 emits what it really supplied and borrowed: shown instead of the estimate
       const outcome = market.executorVersion === 2 ? await readOutcome(market.chain.id, hash, p.executor, p.user) : undefined
       const expectedSupplied = (kind === 'swap' ? (freshCapital?.buyAmount ?? 0n) : kind === 'collateral' ? p.initialCollateral : 0n) + fresh.buyAmount
@@ -540,13 +543,22 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
           ...(needsApprove || !user
             ? [{ label: `Autoriser le contrat à prendre ${fmtAmount(initial ?? 0n, K.decimals)} ${K.symbol} (transaction, une fois)` }]
             : []),
-          ...(needsDelegation ? [{ label: `Signer la délégation de crédit ${D.token.symbol} (signature, sans gas)` }] : []),
+          ...(needsDelegation
+            ? [
+                {
+                  label: sign
+                    ? `Signer la délégation de crédit ${D.token.symbol} (signature, sans gas)`
+                    : `Déléguer l’emprunt de ${D.token.symbol} au contrat (transaction)`,
+                },
+              ]
+            : []),
           {
             label:
               kind === 'swap'
                 ? `Signer la transaction : swap ${K.symbol} → ${C.token.symbol}, flash loan, swap et dépôt en une fois`
                 : 'Signer la transaction : flash loan, swap et dépôt en une fois',
           },
+          ...(needsDelegation && !sign ? [{ label: 'Remettre la délégation à sa valeur (transaction)' }] : []),
         ]),
   ]
   const liqPrice =

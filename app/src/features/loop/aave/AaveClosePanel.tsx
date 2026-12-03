@@ -16,6 +16,7 @@ import { closeCall, encodeCall, executeClose, type ClosePlan } from '../../../pr
 import { explainError } from '../../../chain/tx'
 import { executeCloseBatch } from '../../../protocols/aave/batch'
 import { useAtomicBatch } from '../../../chain/batch'
+import { useCanSign } from '../../../chain/account'
 import { fmtAmount, fmtDate, fmtHf, fmtPct, fmtUsd, fmtX } from '../../../ui/format'
 import { outcomeLines, readOutcome } from '../../../chain/outcome'
 import { isCorrelated } from '../../../domain/pairs'
@@ -161,6 +162,8 @@ function ClosePanelInner(p: {
   const { market, C, D, user, account, aggregator, slippage, autoSlip, busy, setBusy, result, setResult } = p
   // a wallet that sends atomic batches: approval, close and approval back in one confirmation
   const batch = useAtomicBatch(market.chain.id, account) === true
+  // an account with code (a Safe) without batches gives its allowances by transaction instead of a signature
+  const sign = useCanSign(market.chain.id, account)
   const position = pairPosition(user, C.side, D.side)
   const currentLev = positionLeverage(position)
   const sliderMax = Number.isFinite(currentLev) ? Math.max(1, Math.floor(currentLev * 20) / 20) : 15
@@ -328,7 +331,7 @@ function ClosePanelInner(p: {
       if (fresh.simulated) throw new Error('Plus de devis réel disponible')
       if (fresh.minOut < required) throw new Error('Le nouveau devis ne couvre plus le remboursement')
       const plan = makePlan(fresh)!
-      const hash = batch ? await executeCloseBatch(plan, setBusy) : await executeClose(plan, setBusy)
+      const hash = batch ? await executeCloseBatch(plan, setBusy) : await executeClose(plan, setBusy, { sign })
       // v2 emits what it really repaid, withdrew and sent back: shown instead of the estimate
       const outcome = market.executorVersion === 2 ? await readOutcome(market.chain.id, hash, plan.executor, plan.user) : undefined
       const details =
@@ -357,8 +360,17 @@ function ClosePanelInner(p: {
         ...(needsPermit ? [{ label: `Remettre l’autorisation des a${C.token.symbol} à sa valeur` }] : []),
       ]
     : [
-        ...(needsPermit ? [{ label: `Signer l’autorisation sur les a${C.token.symbol} (signature, sans gas)` }] : []),
+        ...(needsPermit
+          ? [
+              {
+                label: sign
+                  ? `Signer l’autorisation sur les a${C.token.symbol} (signature, sans gas)`
+                  : `Autoriser le contrat à prendre ces a${C.token.symbol} (transaction)`,
+              },
+            ]
+          : []),
         { label: 'Signer la transaction : flash loan, remboursement, retrait et swap en une fois' },
+        ...(needsPermit && !sign ? [{ label: `Remettre l’autorisation des a${C.token.symbol} à sa valeur (transaction)` }] : []),
       ]
 
   const summary = (

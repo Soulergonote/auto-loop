@@ -12,6 +12,7 @@ import { GAS_UNITS, swapCostBase, swapLoss, swapLossProblem } from '../../../dom
 import { encodeCall, executeSwapDebt, swapDebtCall } from '../../../protocols/aave/execute'
 import { executeSwapDebtBatch } from '../../../protocols/aave/batch'
 import { useAtomicBatch } from '../../../chain/batch'
+import { useCanSign } from '../../../chain/account'
 import { borrowCost, borrowRoom, debtTargets, fullDebtTarget, projectDebtSwap, quoteDebtSwap, type SwapDebtPlan } from '../../../protocols/aave/swapDebt'
 import { fmtAmount, fmtDays, fmtHf, fmtPct, fmtUsd, fmtX } from '../../../ui/format'
 import { outcomeLines, readOutcome } from '../../../chain/outcome'
@@ -68,6 +69,8 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
   const tx = useTxAction<{ ok: boolean; text: string; hash?: Hash; to?: Token; details?: string[] }>()
   const { busy, setBusy, result, setResult, run } = tx
   const batch = useAtomicBatch(market.chain.id, account) === true
+  // an account with code (a Safe) without batches gives its allowances by transaction instead of a signature
+  const sign = useCanSign(market.chain.id, account)
   const gasPrice = useGasPrice({ chainId: market.chain.id, query: { refetchInterval: 30_000 } })
   // the reserves' rate curves, for the rates right after the swap
   const snapshot = useQuery(snapshotQuery(market))
@@ -225,7 +228,7 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
       const fresh = await quoteDebtSwap(req!, firstAmount, full ? repayTarget : undefined)
       if (fresh.simulated) throw new Error('Plus de devis réel disponible')
       const p = plan(fresh)!
-      const hash = batch ? await executeSwapDebtBatch(p, setBusy) : await executeSwapDebt(p, setBusy)
+      const hash = batch ? await executeSwapDebtBatch(p, setBusy) : await executeSwapDebt(p, setBusy, { sign })
       // what the contract really repaid and borrowed, instead of the estimate
       const outcome = await readOutcome(market.chain.id, hash, p.executor, p.user)
       const expected = full && fresh.buyAmount > user.debtBalance ? fresh.buyAmount - user.debtBalance : undefined
@@ -243,8 +246,17 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
         ...(needsDelegation ? [{ label: 'Remettre la délégation d’emprunt à sa valeur' }] : []),
       ]
     : [
-        ...(needsDelegation && T ? [{ label: `Signer la délégation d’emprunt de ${T.token.symbol} (signature, sans gas)` }] : []),
+        ...(needsDelegation && T
+          ? [
+              {
+                label: sign
+                  ? `Signer la délégation d’emprunt de ${T.token.symbol} (signature, sans gas)`
+                  : `Déléguer l’emprunt de ${T.token.symbol} au contrat (transaction)`,
+              },
+            ]
+          : []),
         { label: 'Signer la transaction : flash loan, swap et remboursement en une fois' },
+        ...(needsDelegation && !sign ? [{ label: 'Remettre la délégation d’emprunt à sa valeur (transaction)' }] : []),
       ]
 
   const summary = (
