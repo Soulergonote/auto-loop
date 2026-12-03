@@ -186,14 +186,15 @@ function ClosePanelInner(p: {
   const flashLender: Address = viaMorpho ? morpho! : market.pool
   const premiumBps = viaMorpho ? 0n : p.premiumBps
   const owed = flashLoanOwed(repay, premiumBps)
-  // a PT trades at Pendle's price, not Aave's: the amount to sell is first sized at Aave's price, then corrected by the
-  // quote (see the effect below) until its minimum just covers the flash loan
+  // the amount to sell is first sized at Aave's oracle price, then corrected by the quote (see the effect below) until
+  // its minimum just covers the flash loan: a PT trades at Pendle's price, and any swap can lose more than the slippage
+  // to price impact or to an oracle that lags the market (as useCloseSizing does for Morpho and Aave v4)
   const pt = C.pt
   const ptExpired = !!pt && isExpired(pt)
-  const [ptScale, setPtScale] = useState(1)
+  const [sellScale, setSellScale] = useState(1)
   let toSell = collateralToSellForRepay(repay, premiumBps, BigInt(slippage), C.side, D.side)
   // a matured PT earns nothing more: a full close redeems all of it and the rest comes back in the debt asset
-  if (pt) toSell = full && ptExpired ? user.aTokenBalance : (toSell * BigInt(Math.round(ptScale * 1e6))) / 1_000_000n
+  toSell = pt && full && ptExpired ? user.aTokenBalance : (toSell * BigInt(Math.round(sellScale * 1e6))) / 1_000_000n
   if (toSell > user.aTokenBalance) toSell = user.aTokenBalance
 
   const quoteReq =
@@ -216,11 +217,11 @@ function ClosePanelInner(p: {
   const required = full ? (owed * 10_005n) / 10_000n : owed
   const coversDebt = q ? q.minOut >= required : undefined
   useEffect(() => {
-    if (!pt || (full && ptExpired) || !q || q.simulated || q.sellAmount !== toSell || q.minOut === 0n) return
+    if ((pt && full && ptExpired) || !q || q.simulated || q.sellAmount !== toSell || q.minOut === 0n) return
     const ratio = Number(required) / Number(q.minOut)
     // short of the repayment, or selling more than 1 % too much: resize (0,1 % of room), at most the whole balance
-    if (ratio > 1 || (ratio < 0.99 && !full)) setPtScale((x) => Math.min(x * ratio * 1.001, 10))
-  }, [pt, ptExpired, q, toSell, required, full])
+    if ((ratio > 1 && toSell < user.aTokenBalance) || (ratio < 0.99 && !full)) setSellScale((x) => Math.min(x * ratio * 1.001, 10))
+  }, [pt, ptExpired, q, toSell, required, full, user.aTokenBalance])
 
   const remainingDebtBase = user.account.debtBase - toBase(repay, D.side)
   const hfAfter =
