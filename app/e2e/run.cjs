@@ -19,7 +19,8 @@
 // Also swap (TARGET=wstETH), debt (TARGET=USDt) and refi (TARGET=Ce spoke → Aave Ethereum (Core), Morpho … → ce spoke, … ; no SLIP:
 // the refinance has no swap), PART='50 %' for a partial switch.
 // EXECUTOR=0x… preloads an executor as if deployed from this browser (app built without VITE_EXECUTORS).
-// SAFE=1 SAFE_TOKENS=0x…,0x…: the account is a Safe 1/1 of the test account (e2e/safe.cjs); with BATCH=1 the Safe runs the
+// SAFE=1 SAFE_TOKENS=0x…,0x…: the account is a Safe 1/1 of the test account (e2e/safe.cjs), SAFE=2/3 a multisig whose
+// co-owners approve after SAFE_WAIT seconds; with BATCH=1 the Safe runs the
 // batch in one Safe transaction (the Ambire way), without it the app must fall back to transactions; any signature fails.
 // E2E_STRICT=1 (weekly workflow): exit code 1 when the action cannot be signed or does not end with a success.
 // Writes <prefix>-avant.png / <prefix>-apres.png and prints the notices. Needs playwright (NODE_PATH=$(npm root -g)).
@@ -42,8 +43,8 @@ const anvil = async (method, params) =>
   }
   // SAFE=1: a Safe 1/1 owned by the test account holds the funds (SAFE_TOKENS=0x…,0x… moved into it) and is the
   // account the app sees; every request runs as a Safe transaction sent by the owner (e2e/safe.cjs)
-  const SAFE = process.env.SAFE ? await createSafe(anvil, U, (process.env.SAFE_TOKENS || '').split(',').filter(Boolean)) : undefined
-  if (SAFE) console.log('Safe 1/1:', SAFE, 'owner', U)
+  const SAFE = process.env.SAFE ? await createSafe(anvil, U, (process.env.SAFE_TOKENS || '').split(',').filter(Boolean), process.env.SAFE) : undefined
+  if (SAFE) console.log(`Safe ${process.env.SAFE}:`, SAFE, 'owner', U)
   const browser = await chromium.launch()
   const page = await browser.newPage(
     process.env.MOBILE
