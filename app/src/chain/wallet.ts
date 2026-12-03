@@ -23,6 +23,7 @@ import {
 import { eModeOf, nameOf, rememberEMode, rememberToken, tokenOf, v4ReserveOf } from '../services/recap/names'
 import { poolAbi } from './abi'
 import { fmtAddress } from '../ui/format'
+import { accountLines, readAccountInfo, signatureRefusal, type AccountInfo } from './account'
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The recap on screen
@@ -45,11 +46,23 @@ export const useSigningRecap = () =>
     () => shown,
   )
 
-/** Shows the recap while `send` waits for the wallet; a recap that cannot be built never stops the request. */
-async function withRecap<T>(build: () => Promise<Recap>, send: () => Promise<T>): Promise<T> {
+/** The account's info, or undefined when it cannot be read (a plain account is then assumed, as before). */
+const infoOf = (chainId: number, account: Address | undefined): Promise<AccountInfo | undefined> =>
+  account ? readAccountInfo(chainId, account).catch(() => undefined) : Promise.resolve(undefined)
+
+/**
+ * Shows the recap while `send` waits for the wallet; a recap that cannot be built never stops the request. For an
+ * account with code (a Safe), the recap also says which account acts and who signs.
+ */
+async function withRecap<T>(build: () => Promise<Recap>, send: () => Promise<T>, who?: { chainId: number; account?: Address }): Promise<T> {
   let recap: Recap
   try {
     recap = await build()
+    const account = who?.account ?? getAccount(wagmiConfig).address
+    if (who && account) {
+      const extra = accountLines(await infoOf(who.chainId, account), account)
+      if (extra.length) recap = { ...recap, lines: [...extra, ...recap.lines] }
+    }
   } catch (e) {
     recap = {
       kind: 'Demande',
@@ -127,7 +140,14 @@ export function walletSignTypedData(args: Parameters<typeof signTypedData>[1] & 
   const td = rest as unknown as TypedData
   return withRecap(
     async () => describeTypedData(await context(chainId, accountOf(rest.account), [], [td.message, td.domain]), td),
-    () => signTypedData(wagmiConfig, rest),
+    async () => {
+      // an account with code (a Safe) cannot produce the key signature the protocols check: never ask its wallet
+      const account = accountOf(rest.account) ?? getAccount(wagmiConfig).address
+      const info = await infoOf(chainId, account)
+      const refusal = info && signatureRefusal(info)
+      if (refusal) throw new Error(refusal)
+      return signTypedData(wagmiConfig, rest)
+    },
   )
 }
 
@@ -149,6 +169,7 @@ export function walletWriteContract(request: {
       return describeCall(await context(chainId, accountOf(request.account), [call]), call)
     },
     () => writeContract(wagmiConfig, request as never),
+    { chainId, account: accountOf(request.account) },
   )
 }
 
@@ -157,6 +178,7 @@ export function walletSendTransaction(args: { chainId: number; account?: Address
   return withRecap(
     async () => describeCall(await context(args.chainId, args.account, [args]), args),
     () => sendTransaction(wagmiConfig, args),
+    args,
   )
 }
 
@@ -171,6 +193,7 @@ export function walletSendCalls(args: { chainId: number; account: Address; calls
         forceAtomic: true,
         calls: args.calls.map(({ to, data, value }) => ({ to, data, ...(value ? { value } : {}) })),
       }),
+    args,
   )
 }
 
@@ -195,9 +218,16 @@ export function walletDeploy(d: { chainId: number; contract: string; initCode: H
       warnings: [],
       raw: '',
     }),
-    () =>
-      d.viaProxy
-        ? sendTransaction(wagmiConfig, { chainId: d.chainId, to: CREATE2_PROXY, data: create2Calldata(d.initCode) })
-        : sendTransaction(wagmiConfig, { chainId: d.chainId, data: d.initCode }),
+    async () => {
+      if (d.viaProxy) return sendTransaction(wagmiConfig, { chainId: d.chainId, to: CREATE2_PROXY, data: create2Calldata(d.initCode) })
+      // a contract account (a Safe) can only call: a deployment without the CREATE2 factory needs a plain account
+      const info = await infoOf(d.chainId, getAccount(wagmiConfig).address)
+      if (info?.kind === 'contract')
+        throw new Error(
+          'Pas de fabrique CREATE2 sur ce réseau : un Safe ne peut pas y déployer le contrat. Le déployer depuis un portefeuille classique (il est commun à tous).',
+        )
+      return sendTransaction(wagmiConfig, { chainId: d.chainId, data: d.initCode })
+    },
+    { chainId: d.chainId },
   )
 }
