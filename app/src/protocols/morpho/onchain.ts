@@ -7,7 +7,19 @@
  * oracle and its IRM; USD prices come from DefiLlama, else from Morpho's API, else (collateral) from the oracle price
  * times the loan token's. No curation exists on the chains read from the logs: their markets are shown as not listed.
  */
-import { createPublicClient, getAddress, http, parseAbiItem, zeroAddress, type Address, type Hex } from 'viem'
+import {
+  BaseError,
+  HttpRequestError,
+  RpcRequestError,
+  TimeoutError,
+  createPublicClient,
+  getAddress,
+  http,
+  parseAbiItem,
+  zeroAddress,
+  type Address,
+  type Hex,
+} from 'viem'
 import { multicall } from '@wagmi/core'
 import { wagmiConfig } from '../../chain/wagmi'
 import { erc20Abi, morphoAbi, morphoIrmAbi, morphoOracleAbi } from '../../chain/abi'
@@ -172,23 +184,37 @@ export function buildOnchainMarkets(
 const CALLS_PER_READ = 400
 
 /**
- * Reads many calls of one chain in multicalls of CALLS_PER_READ, a few at a time. A refused multicall fails the read
- * (readContracts would retry it as one request per call, hundreds at once).
+ * Reads many calls of one chain in multicalls of CALLS_PER_READ, a few at a time. A multicall the RPC refuses or does
+ * not answer in time is read again in two halves, down to MIN_SPLIT calls, then fails the read: viem would otherwise
+ * mark its calls as failed, and the caller would show no market at all instead of an error. A cold fork (anvil) fetches
+ * every slot upstream and needs these smaller requests to answer within the transport's timeout.
  */
 async function readMany(chainId: number, contracts: readonly unknown[]): Promise<{ result?: unknown }[]> {
   const parts: (readonly unknown[])[] = []
   for (let i = 0; i < contracts.length; i += CALLS_PER_READ) parts.push(contracts.slice(i, i + CALLS_PER_READ))
   const out: { result?: unknown }[][] = []
-  for (let i = 0; i < parts.length; i += 4)
-    out.push(
-      ...(await Promise.all(
-        parts
-          .slice(i, i + 4)
-          .map((c) => multicall(wagmiConfig, { chainId, contracts: c as never, allowFailure: true, batchSize: 64_000 }) as Promise<{ result?: unknown }[]>),
-      )),
-    )
+  for (let i = 0; i < parts.length; i += 4) out.push(...(await Promise.all(parts.slice(i, i + 4).map((c) => readPart(chainId, c)))))
   return out.flat()
 }
+
+const MIN_SPLIT = 10
+
+async function readPart(chainId: number, contracts: readonly unknown[]): Promise<{ result?: unknown }[]> {
+  const r = (await multicall(wagmiConfig, { chainId, contracts: contracts as never, allowFailure: true, batchSize: 64_000 })) as {
+    result?: unknown
+    error?: unknown
+  }[]
+  // viem splits a part into several requests (batchSize) and marks every call of a failed one with that request's error
+  const failed = r.find((x) => isRequestError(x.error))
+  if (!failed) return r
+  if (contracts.length <= MIN_SPLIT) throw failed.error
+  const half = Math.ceil(contracts.length / 2)
+  return [...(await readPart(chainId, contracts.slice(0, half))), ...(await readPart(chainId, contracts.slice(half)))]
+}
+
+/** The request itself failed (timeout, HTTP or RPC error), not one call reverting inside the multicall. */
+const isRequestError = (e: unknown) =>
+  e instanceof BaseError && !!e.walk((c) => c instanceof TimeoutError || c instanceof HttpRequestError || c instanceof RpcRequestError)
 
 export type MarketEntry = { id: Hex; listed: boolean; params?: MarketParams }
 

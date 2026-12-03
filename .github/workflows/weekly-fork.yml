@@ -48,12 +48,14 @@ jobs:
             # plain AMMs only: Base's oracle-priced pools quote from live state the frozen fork does not have, and a
             # route through them reverts there (ExecutionFailed() from the aggregator's executor, 15/11/2026)
             vite: 'VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,AerodromeSlipstream,AerodromeSlipstreamFactory3,PancakeswapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,aerodrome-cl,pancake-v3'
-          # the pair used for real on Plasma: 1 000 USDe at 3x against GHO
+          # Plasma: 1 000 USDe at 3x against USDT0. Was USDe/GHO (the pair used for real) until 03/12/2026: GHO has almost
+          # no DEX liquidity left on Plasma (KyberSwap: no GHO → USDe route, 1 000 USDe → 3.6 GHO), so the test failed
+          # on the market, not on the app
           - net: plasma
             chain: 9745
             hex: '0x2611'
             fork: https://rpc.plasma.to
-            env: "PAIR=USDe/GHO AMOUNT=1000 LEV=3 SLIP='1 %'"
+            env: "PAIR=USDe/USDT0 AMOUNT=1000 LEV=3 SLIP='1 %'"
           # Aave v4 on Ethereum (spoke Main): 1 000 USDC at 3x on WETH / USDC, flash loan from Morpho, Taker permit; then
           # WETH → wstETH, USDC → USDt, to the Bluechip spoke and back, and closed as wstETH / USDt
           - net: v4

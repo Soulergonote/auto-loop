@@ -13,7 +13,7 @@
 # NET=v4: the same fork as NET=morpho, for Aave v4 (its executor is deployed from the app, flash loans come from Morpho).
 # NET=base-pendle: Base (anvil --chain-id 8453) with PT-yUTY-17DEC2026 listed against USDC, 20 000 USDC to the user.
 # NET=plasma: Plasma (anvil --chain-id 9745), no executor (deployed from the app), 5000 USDe and 5000 USDT0 to the user,
-# taken from their aTokens (USDe/GHO is the pair used for real there). NET=monad: Monad (anvil --chain-id 143), same with
+# taken from their aTokens (weekly test pair USDe/USDT0; GHO has almost no DEX liquidity there). NET=monad: Monad (anvil --chain-id 143), same with
 # 5000 USDC and 1 WETH. On Monad, run vite with VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,pancake-v3,curve-stable-ng
 # (its prop AMMs and order books revert on a fork) and use SLIP='1 %' in run.cjs (the fork drifts from live quotes).
 # NET=gnosis: Gnosis (anvil --chain-id 100), same with 5000 sDAI and 5000 USDC.e (sDAI / USDC.e in eMode, Velora only).
