@@ -4,6 +4,7 @@ import { CHOOSE_WALLET, useWallets } from './wallets'
 import { type Market } from '../config'
 import { fmtAddress } from '../ui/format'
 import { Logo, logoOf } from '../ui/Logo'
+import { accountBadge, useAccountInfo } from '../chain/account'
 
 export function WalletButton({ market }: { market: { chain: Market['chain'] } }) {
   const { address, chainId, chain, isConnected } = useAccount()
@@ -13,6 +14,8 @@ export function WalletButton({ market }: { market: { chain: Market['chain'] } })
   const { switchChain } = useSwitchChain()
   const menu = useRef<HTMLDetailsElement>(null)
   const [copied, setCopied] = useState(false)
+  // a Safe (or another account with code) says so next to its address
+  const badge = accountBadge(useAccountInfo(chainId, address))
   // the menu closes on a click elsewhere or Escape, like any dropdown
   useEffect(() => {
     const close = (e: Event) => {
@@ -84,8 +87,15 @@ export function WalletButton({ market }: { market: { chain: Market['chain'] } })
           <span className={wrong ? 'warn-text' : 'muted'}>{chain?.name ?? 'Réseau inconnu'}</span>
         )}
         <span className="addr">{fmtAddress(address!)}</span>
+        {badge && (
+          <span className={`tag${badge.warn ? ' warn' : ''}`} title={badge.title}>
+            {badge.label}
+          </span>
+        )}
       </summary>
       <div className="menu" role="menu">
+        {/* the badge's explanation, readable on a phone where there is no hover */}
+        {badge && <p className={`small ${badge.warn ? 'warn-text' : 'muted'}`}>{badge.title}</p>}
         {wrong && (
           <button role="menuitem" onClick={pick(() => switchChain({ chainId: market.chain.id }))}>
             Passer sur {market.chain.name}
