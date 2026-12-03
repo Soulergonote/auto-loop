@@ -1,6 +1,8 @@
-// A real Safe 1/1 on the anvil fork, for SAFE=1 in run.cjs: the test wallet then shows the Safe's address to the app
-// and runs every request the way Ambire runs it for a Safe: one Safe transaction (execTransaction) signed by the
-// owner, who also pays the gas. A batch (wallet_sendCalls) goes through MultiSendCallOnly in one Safe transaction.
+// A real Safe on the anvil fork, for SAFE=1 (1/1) or SAFE=2/3 (a small multisig) in run.cjs: the test wallet then shows
+// the Safe's address to the app and runs every request the way Ambire runs it for a Safe: one Safe transaction
+// (execTransaction) sent by the test account, who pays the gas. A batch (wallet_sendCalls) goes through
+// MultiSendCallOnly in one Safe transaction. A multisig's other owners (anvil accounts 2, 3…) approve the Safe
+// transaction's hash first (approveHash), after SAFE_WAIT seconds: the time the co-signers take in real life.
 // The Safe contracts are the official 1.4.1 ones, deployed at the same addresses on every network the app covers.
 const {
   encodeFunctionData,
@@ -29,6 +31,11 @@ const abi = parseAbi([
   'function proxyCreationCode() pure returns (bytes)',
   'function execTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures) returns (bool)',
   'function multiSend(bytes transactions)',
+  'function nonce() view returns (uint256)',
+  'function getThreshold() view returns (uint256)',
+  'function getOwners() view returns (address[])',
+  'function approveHash(bytes32 hashToApprove)',
+  'function getTransactionHash(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, uint256 _nonce) view returns (bytes32)',
   'function balanceOf(address) view returns (uint256)',
   'function transfer(address, uint256) returns (bool)',
 ])
@@ -52,12 +59,18 @@ async function sendFrom(anvil, from, to, data) {
   throw new Error(`no receipt: ${hash}`)
 }
 
+/** anvil's unlocked accounts 2, 3, 4…: the other owners of a multisig */
+const COSIGNERS = ['0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC', '0x90F79bf6EB2c4f870365E785982E1f101E93b906', '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65']
+
 /**
- * The owner's Safe 1/1 (the same address for the same owner on every run), created when missing, then the owner's whole
- * balance of each of `tokens` moved into it.
+ * The Safe `spec` ('1' or '2/3': threshold / owners) of `owner` (the same address on every run), created when missing,
+ * then the owner's whole balance of each of `tokens` moved into it.
  */
-async function createSafe(anvil, owner, tokens) {
-  const initializer = encodeFunctionData({ abi, functionName: 'setup', args: [[owner], 1n, ZERO, '0x', FALLBACK, ZERO, 0n, ZERO] })
+async function createSafe(anvil, owner, tokens, spec = '1') {
+  const [threshold, count] = spec.includes('/') ? spec.split('/').map(Number) : [1, 1]
+  if (!(threshold >= 1 && threshold <= count && count - 1 <= COSIGNERS.length)) throw new Error(`SAFE=${spec} : seuil / propriétaires invalides`)
+  const owners = [owner, ...COSIGNERS.slice(0, count - 1)]
+  const initializer = encodeFunctionData({ abi, functionName: 'setup', args: [owners, BigInt(threshold), ZERO, '0x', FALLBACK, ZERO, 0n, ZERO] })
   const data = encodeFunctionData({ abi, functionName: 'createProxyWithNonce', args: [SINGLETON_L2, initializer, SALT] })
   // the factory's CREATE2 address: salt = keccak(keccak(initializer), saltNonce), code = proxy code + singleton
   const code = await anvil('eth_call', [{ to: FACTORY, data: encodeFunctionData({ abi, functionName: 'proxyCreationCode' }) }, 'latest'])
@@ -78,8 +91,17 @@ async function createSafe(anvil, owner, tokens) {
   return safe
 }
 
-/** The owner's approval as Safe signature: r = owner, s = 0, v = 1 (valid when the owner sends execTransaction). */
-const ownerSignature = (owner) => concat([pad(owner, { size: 32 }), pad('0x00', { size: 32 }), '0x01'])
+/**
+ * An owner's approval as Safe signature: r = owner, s = 0, v = 1 (valid when that owner sends execTransaction, or
+ * approved the hash on chain). Signatures go in ascending order of owner address.
+ */
+const approvals = (signers) =>
+  concat([...signers].sort((a, b) => (BigInt(a) < BigInt(b) ? -1 : 1)).map((o) => concat([pad(o, { size: 32 }), pad('0x00', { size: 32 }), '0x01'])))
+
+const read = async (anvil, safe, functionName, args = []) => {
+  const r = await anvil('eth_call', [{ to: safe, data: encodeFunctionData({ abi, functionName, args }) }, 'latest'])
+  return decodeFunctionResult({ abi, functionName, data: r.result })
+}
 
 /**
  * Runs `calls` as the Safe: one call directly, several through MultiSendCallOnly (delegatecall), in one Safe
@@ -105,10 +127,24 @@ async function safeExec(anvil, safe, owner, calls) {
     data = encodeFunctionData({ abi, functionName: 'multiSend', args: [packed] })
     operation = 1
   }
+  // a multisig: the other owners approve this Safe transaction's hash first, after the time they take
+  const threshold = Number(await read(anvil, safe, 'getThreshold'))
+  const signers = [owner]
+  if (threshold > 1) {
+    const nonce = await read(anvil, safe, 'nonce')
+    const hash = await read(anvil, safe, 'getTransactionHash', [to, value, data, operation, 0n, 0n, 0n, ZERO, ZERO, nonce])
+    const others = (await read(anvil, safe, 'getOwners')).filter((o) => o.toLowerCase() !== owner.toLowerCase()).slice(0, threshold - 1)
+    const wait = Number(process.env.SAFE_WAIT || 0)
+    if (wait) await new Promise((res) => setTimeout(res, wait * 1000))
+    for (const o of others) {
+      await sendFrom(anvil, o, safe, encodeFunctionData({ abi, functionName: 'approveHash', args: [hash] }))
+      signers.push(o)
+    }
+  }
   const exec = encodeFunctionData({
     abi,
     functionName: 'execTransaction',
-    args: [to, value, data, operation, 0n, 0n, 0n, ZERO, ZERO, ownerSignature(owner)],
+    args: [to, value, data, operation, 0n, 0n, 0n, ZERO, ZERO, approvals(signers)],
   })
   return sendFrom(anvil, owner, safe, exec)
 }
