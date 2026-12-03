@@ -251,7 +251,7 @@ export function MorphoRefinancePanel({ ctx }: { ctx: MorphoCtx }) {
   async function onRefinance() {
     await run(async () => {
       const p = plan()!
-      const hash = await executeRefinance(p, { batch: ctx.batch, nonce: mUser?.nonce ?? 0n }, setBusy)
+      const hash = await executeRefinance(p, { batch: ctx.batch, permit: ctx.permit, nonce: mUser?.nonce ?? 0n }, setBusy)
       const outcome = await readMorphoOutcome(net.chain.id, hash, p.executor, p.user)
       const res = {
         ok: true,
@@ -284,11 +284,21 @@ export function MorphoRefinancePanel({ ctx }: { ctx: MorphoCtx }) {
       ]
     : [
         ...emodeStep.map((s) => ({ label: `${s.label} (transaction)` })),
-        ...(needsAave ? [{ label: authorized ? `${aaveStep} (transaction)` : `Signer un message Aave (sans gas) : ${aaveStep.toLowerCase()}` }] : []),
+        ...(needsAave
+          ? [{ label: authorized || !ctx.permit ? `${aaveStep} (transaction)` : `Signer un message Aave (sans gas) : ${aaveStep.toLowerCase()}` }]
+          : []),
         ...(authorized
           ? []
-          : [{ label: 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation' }]),
+          : [
+              {
+                label: ctx.permit
+                  ? 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation'
+                  : 'Autoriser le contrat sur Morpho (transaction)',
+              },
+            ]),
         { label: 'Signer la transaction : tout en une fois, sans swap' },
+        ...(authorized || ctx.permit ? [] : [{ label: 'Retirer l’autorisation Morpho (transaction)' }]),
+        ...(needsAave && !ctx.permit ? [{ label: 'Remettre l’autorisation Aave à sa valeur (transaction)' }] : []),
       ]
 
   const from = r ? (r.toMorpho ? `Aave ${r.pool.label}` : 'Morpho') : undefined
