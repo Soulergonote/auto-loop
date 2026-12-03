@@ -107,7 +107,6 @@ export function LeverageSlider({
   aside,
   floor,
   hf,
-  marks = [],
 }: {
   label?: string
   value: number
@@ -121,8 +120,6 @@ export function LeverageSlider({
   floor?: string
   /** X11: a second field shows the health factor of the chosen leverage; typing one moves the slider to it */
   hf?: SliderHf
-  /** U7: named leverages under the track (« Scanner », « actuel ») */
-  marks?: { at: number; label: string }[]
 }) {
   const id = useId()
   const [typed, setTyped] = useState<string>()
@@ -149,7 +146,6 @@ export function LeverageSlider({
   const zones = hf && thresholds && max > min ? leverageZones(hf.threshold, thresholds) : undefined
   const pos = (x: number) => Math.min(100, Math.max(0, ((x - min) / (max - min)) * 100))
   const track = zones && zones.warnFrom < max ? zonedTrack(pos(zones.warnFrom), pos(zones.badFrom), fill) : undefined
-  const shownMarks = max > min ? marks.filter((m) => Number.isFinite(m.at) && m.at >= min && m.at <= max) : []
   return (
     <div className={`field lev-grid ${hf ? '' : 'nohf'}`}>
       <label className="lev-label lev-l1" htmlFor={`${id}-n`}>
@@ -199,15 +195,6 @@ export function LeverageSlider({
             <i key={m} style={{ left: at(m) }} />
           ))}
         </div>
-        {shownMarks.length > 0 && (
-          <div className="lev-marks">
-            {shownMarks.map((m) => (
-              <span key={m.label} style={{ left: at(m.at) }} title={`${m.label} : ${fmtX(m.at)}`}>
-                {m.label}
-              </span>
-            ))}
-          </div>
-        )}
         <span className="lev-bounds">
           <span>{floor ?? fmtX(min)}</span>
           <span>{fmtX(max)}</span>

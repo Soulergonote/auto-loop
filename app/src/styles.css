@@ -266,15 +266,15 @@ input[type='range'] {
   background: var(--white) linear-gradient(var(--act), var(--act)) no-repeat; background-size: var(--fill, 0%) 100%;
 }
 input[type='range']:focus { box-shadow: none; }
+/* the handle overhangs the track: keep it in front of the ticks drawn after it */
+.lev-track input[type='range'] { position: relative; z-index: 1; }
 input[type='range']:focus-visible { outline: 3px solid var(--act); outline-offset: 4px; }
 input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--sh-sm); cursor: grab; }
 input[type='range']::-moz-range-thumb { width: 16px; height: 22px; background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r-sm); box-shadow: var(--sh-sm); cursor: grab; }
 .lev-ticks { position: relative; height: 6px; margin-top: 3px; }
 .lev-ticks i { position: absolute; top: 0; width: 1.5px; height: 6px; background: var(--ink); }
 /* U7: the track turns amber then red where the health factor falls under the charter's thresholds (zonedTrack in
-   primitives.tsx), the « HF visé » field gives the number; named marks as a small flag */
-.lev-marks { position: relative; height: 16px; margin-top: 2px; }
-.lev-marks span { position: absolute; top: 0; transform: translateX(-50%); font-size: var(--t-label); line-height: 14px; padding: 0 4px; border: var(--bw-sm) solid var(--ink); border-radius: var(--r-xs); background: var(--white); white-space: nowrap; }
+   primitives.tsx), the « HF visé » field gives the number */
 .lev-bounds { display: flex; justify-content: space-between; font-size: var(--t-label); color: var(--muted); margin-top: 2px; }
 
 /* ---------- information ---------- */

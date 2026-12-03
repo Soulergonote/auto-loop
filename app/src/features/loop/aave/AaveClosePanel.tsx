@@ -447,7 +447,6 @@ function ClosePanelInner(p: {
           aside={lev <= 1 ? 'tout fermer' : undefined}
           floor={`${fmtX(1)} : tout fermer`}
           hf={{ threshold: C.config.liquidationThresholdBps / 10_000, correlated }}
-          marks={[{ at: currentLev, label: 'actuel' }]}
         />
 
         <Banners problems={problems} warnings={warnings} />

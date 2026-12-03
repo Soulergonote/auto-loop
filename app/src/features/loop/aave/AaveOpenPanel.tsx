@@ -688,7 +688,6 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
             hf={{ threshold: C.config.liquidationThresholdBps / 10_000, correlated }}
-            marks={seed ? [{ at: seed.leverage, label: 'Scanner' }] : undefined}
           />
         </div>
 
