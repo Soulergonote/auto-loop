@@ -94,7 +94,7 @@ export function accountBadge(info: AccountInfo | undefined): { label: string; wa
     label: `Safe ${threshold}/${owners.length}`,
     warn: multi,
     title:
-      `Safe ${threshold}/${owners.length}, propriétaires : ${owners.map(fmtAddress).join(', ')}.` +
+      `Safe ${threshold}/${owners.length}, ${owners.length > 1 ? 'propriétaires' : 'propriétaire'} : ${owners.map(fmtAddress).join(', ')}.` +
       (multi ? ' Plus d’une signature requise : chaque lot attend les autres propriétaires, et le devis peut expirer entre-temps.' : ''),
   }
 }
