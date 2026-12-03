@@ -14,7 +14,8 @@ Deux versions cohabitent : `LeverageExecutorV2` (v2, voir [la section v2](#v2--l
 | `test/mocks/MockAggregatorRouter.sol` | Routeur factice (slippage réglable, routes malveillantes). |
 | `test/fork/BaseFork.t.sol` | Tests sur fork de Base (Aave v3 réel, swap Uniswap v3, puis rejeu de calldata Velora ou KyberSwap réel). Ignorés sans `BASE_RPC_URL`. |
 | `script/quote-velora.sh`, `script/quote-kyber.sh` | Récupèrent un devis Velora ou KyberSwap réel (USDC → WETH) avec le contrat comme taker. |
-| `script/export-bytecode.cjs` | Compile les contrats (v1, v2, Morpho) avec solc-js 0.8.27 et écrit `app/src/generated/executorBytecode.ts`, utilisé par le bouton « Déployer le contrat » de l'app. |
+| `script/export-bytecode.cjs` | Compile les contrats (v1, v2, Morpho, V4) avec solc-js 0.8.27 (figé par `package-lock.json`) et écrit `app/src/generated/executorBytecode.ts`, utilisé par le bouton « Déployer le contrat » de l'app, et `bytecode-manifest.json` (empreintes). `--check` et `--legacy` : voir [Bytecode reproductible](#bytecode-reproductible). |
+| `script/check-forge-parity.cjs` | Vérifie que `forge build` donne le même bytecode que l'app. |
 | `script/setup.sh` | Installe les dépendances dans `lib/`. |
 | `src/base/SwapExecutorBase.sol` | Base commune de la v2 et du contrat Morpho : liste blanche des routeurs, chaînes de swaps (approbation exacte remise à 0, entrée plafonnée, sortie contrôlée par différence de solde), renvoi des restes à l'appelant. Écrite une fois, auditée une fois. |
 | `src/LeverageExecutorV2.sol` | La v2 (chaînes de swaps, capital en n'importe quel token, garde, changement de collatéral, flash loans gratuits). |
@@ -42,6 +43,23 @@ eval "$(bash script/quote-kyber.sh 2000)" && BASE_RPC_URL=https://... forge test
 Sans accès à binaries.soliditylang.org, `forge --use <solc>` accepte n'importe quel binaire qui parle le JSON standard de solc 0.8.27 (par exemple un petit wrapper autour de solc-js, la même version compilée en wasm).
 
 `ffi = true` est requis par les helpers de déploiement d'Aave (ils lisent seulement `.env` via `sed` et `cast`).
+
+## Bytecode reproductible
+
+Depuis le 03/12/2026 (R3), la CI (`.github/workflows/bytecode.yml`, appelé par `contracts.yml` et par `pages.yml` avant la publication du site) refait quatre contrôles ; un échec bloque la publication :
+
+| Contrôle | Commande | Ce qui est comparé |
+|---|---|---|
+| Export | `node script/export-bytecode.cjs --check` | `app/src/generated/executorBytecode.ts` et `bytecode-manifest.json` = sources du commit compilées (solc 0.8.27+commit.40a35a09, cancun, 200 runs, sans hash de métadonnées, V4 en via-IR) |
+| Copies figées | `node script/export-bytecode.cjs --legacy` | chaque `EXECUTOR_BYTECODE_*_N` de `executorBytecodeLegacy.ts` = `contracts/src` de son commit (`git archive`, même `lib/`) |
+| forge | `forge build && node script/check-forge-parity.cjs` | artefacts de `out/` = constantes de l'app (ce que `forge verify-contract` envoie à Sourcify) |
+| Empreintes et adresses | `npx vitest run` dans `app/` | keccak256 de chaque constante = manifeste ; adresses CREATE2 communes proposées par l'app (`create2.test.ts`, instantané par réseau) |
+
+En local : `bash script/setup.sh && npm ci`, puis les commandes ci-dessus. Après une modification d'un contrat : `node script/export-bytecode.cjs`, puis `npx vitest run -u src/chain/create2.test.ts` dans `app/` si les adresses changent, et committer `app/src/generated/` avec les sources. Une copie figée s'ajoute dans `executorBytecodeLegacy.ts` et dans `LEGACY` de l'export, avec le commit qui la produit.
+
+**Avant un déploiement réel** (V4, Morpho corrigé) : CI « Bytecode reproductible » verte sur le commit publié ; l'adresse affichée par l'app = celle de l'instantané de `create2.test.ts` ; après le déploiement, l'app relit le code (`isBuild`) puis `CHAIN=… ADDRESS=… CONTRACT=v4 bash script/verify-sourcify.sh`.
+
+Premier passage (03/12/2026) : les 4 constantes actuelles, les 4 copies figées (commits 041b477, bffd7aa, d400cd8, 0034b51) et les 4 artefacts forge sont identiques à l'octet.
 
 ## Fonctionnement
 
