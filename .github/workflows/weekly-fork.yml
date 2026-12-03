@@ -67,8 +67,8 @@ jobs:
             middle: |
               env COLL=WETH DEBT=USDC TARGET=wstETH SLIP='1 %' node e2e/run.cjs swap swap
               env COLL=wstETH DEBT=USDC TARGET=USDT SLIP='1 %' node e2e/run.cjs debt debt
-              env COLL=wstETH DEBT=USDT TARGET='Ce spoke → spoke Bluechip' node e2e/run.cjs refi refi
-              env COLL=wstETH DEBT=USDT TARGET='spoke Bluechip → ce spoke' node e2e/run.cjs refi refi2
+              env COLL=wstETH DEBT=USDT TARGET='Ce spoke → spoke Bluechip' TX_WAIT=600 node e2e/run.cjs refi refi
+              env COLL=wstETH DEBT=USDT TARGET='spoke Bluechip → ce spoke' TX_WAIT=600 node e2e/run.cjs refi refi2
             close: "COLL=wstETH DEBT=USDT SLIP='1 %'"
             # plain AMMs only, as on Base: Velora routes USDC → WETH through metric-v1 (oracle-priced), which reverts on
             # the frozen fork (16/11/2026)

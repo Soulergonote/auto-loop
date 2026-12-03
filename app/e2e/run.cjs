@@ -359,10 +359,10 @@ const anvil = async (method, params) =>
   if (!(await btn.isEnabled())) fail(`bouton désactivé : ${await btn.getAttribute('title')}`)
   if (await btn.isEnabled()) {
     await btn.click()
-    // until the outcome, up to 4 min: a hash or « Transaction incluse » shows mid-way, and a v4 refinance to a new spoke
-    // (6 steps) takes about 85 s on a fork (25/11/2026)
+    // until the outcome, up to TX_WAIT seconds (4 min by default): a hash or « Transaction incluse » shows mid-way, and a
+    // v4 refinance to a new spoke (6 steps) takes about 85 s on a fork (25/11/2026), over 4 min on a cold one (03/12/2026)
     let waited = 0
-    for (let i = 0; i < 240; i++, waited++) {
+    for (let i = 0; i < Number(process.env.TX_WAIT || 240); i++, waited++) {
       await page.waitForTimeout(1000)
       const t = await page.locator('main, .page').first().innerText()
       if (
