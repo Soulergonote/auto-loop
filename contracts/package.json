@@ -1,0 +1,9 @@
+{
+  "name": "auto-loop-contracts",
+  "private": true,
+  "description": "Compiler used by script/export-bytecode.cjs: the app deploys exactly what it writes",
+  "devDependencies": {
+    "@noble/hashes": "1.8.0",
+    "solc": "0.8.27"
+  }
+}

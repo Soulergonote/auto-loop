@@ -1,0 +1,79 @@
+{
+  "compiler": "0.8.27+commit.40a35a09",
+  "settings": {
+    "evmVersion": "cancun",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "metadata": {
+      "bytecodeHash": "none"
+    }
+  },
+  "contracts": {
+    "EXECUTOR_BYTECODE_V2": {
+      "source": "src/LeverageExecutorV2.sol",
+      "contract": "LeverageExecutorV2",
+      "viaIR": false,
+      "commit": null,
+      "bytes": 23426,
+      "keccak256": "0xa58076ba14de2bec4ce1c0bd9ed9e85d9d2d8d9f0f8926b801aff9832bcb35ef"
+    },
+    "EXECUTOR_BYTECODE_V1": {
+      "source": "src/LeverageExecutor.sol",
+      "contract": "LeverageExecutor",
+      "viaIR": false,
+      "commit": null,
+      "bytes": 10635,
+      "keccak256": "0xa26acf26862863e78612c509ada1368b8d7ffdde704fa5e834d96dfb77301321"
+    },
+    "EXECUTOR_BYTECODE_MORPHO": {
+      "source": "src/LeverageExecutorMorpho.sol",
+      "contract": "LeverageExecutorMorpho",
+      "viaIR": false,
+      "commit": null,
+      "bytes": 22987,
+      "keccak256": "0x04c40ab1440db4f16abf3bf328dbcb7d81ddc234138ddb2a76e233ea4daa9535"
+    },
+    "EXECUTOR_BYTECODE_AAVE_V4": {
+      "source": "src/LeverageExecutorV4.sol",
+      "contract": "LeverageExecutorV4",
+      "viaIR": true,
+      "commit": null,
+      "bytes": 25637,
+      "keccak256": "0xb701de1e7007ae45a76ba1487d4449bef24338ae9b59a1f4f2b177c57b487220"
+    },
+    "EXECUTOR_BYTECODE_V2_0": {
+      "source": "src/LeverageExecutorV2.sol",
+      "contract": "LeverageExecutorV2",
+      "viaIR": false,
+      "commit": "041b477",
+      "bytes": 20551,
+      "keccak256": "0x7dd4a9c648cb774fbee0cb79ef519fa9e290e6579d776099f98a3bc4b6750fd0"
+    },
+    "EXECUTOR_BYTECODE_MORPHO_0": {
+      "source": "src/LeverageExecutorMorpho.sol",
+      "contract": "LeverageExecutorMorpho",
+      "viaIR": false,
+      "commit": "bffd7aa",
+      "bytes": 16833,
+      "keccak256": "0x9c1ce0984c2bc5922089c54e1a246dfaadc24cff143e65790d7c7bb5cdb01602"
+    },
+    "EXECUTOR_BYTECODE_V2_1": {
+      "source": "src/LeverageExecutorV2.sol",
+      "contract": "LeverageExecutorV2",
+      "viaIR": false,
+      "commit": "d400cd8",
+      "bytes": 22884,
+      "keccak256": "0xf841faa2f653fcd8f611d1c78e871d60b17e91e3225b24c9fee879861d70dabd"
+    },
+    "EXECUTOR_BYTECODE_MORPHO_1": {
+      "source": "src/LeverageExecutorMorpho.sol",
+      "contract": "LeverageExecutorMorpho",
+      "viaIR": false,
+      "commit": "0034b51",
+      "bytes": 22735,
+      "keccak256": "0x40280540dce1e1b3d7599397ff39371875e5697c58dd9a9a9feb1e0015879dd0"
+    }
+  }
+}
