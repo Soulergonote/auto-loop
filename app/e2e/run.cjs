@@ -16,7 +16,7 @@
 // (Core) → Morpho, Morpho → Aave …); the account needs the pair on Aave (to Morpho) or on that market (to Aave).
 // Aave v4: MARKET=v4-ethereum CHAIN_HEX=0x1 after NET=v4 fork.sh; deploy, then EXECUTOR=0x… with open (COLL=WETH DEBT=USDC
 // CAPITAL=USDC AMOUNT=1000), reduce and close on the default spoke (Main); BATCH=1 for the atomic batch instead of the permit.
-// Also swap (TARGET=wstETH), debt (TARGET=USDt) and refi (TARGET=Ce spoke → Aave Ethereum (Core), Morpho … → ce spoke, … ; no SLIP:
+// Also swap (TARGET=wstETH), debt (TARGET=USDT) and refi (TARGET=Ce spoke → Aave Ethereum (Core), Morpho … → ce spoke, … ; no SLIP:
 // the refinance has no swap), PART='50 %' for a partial switch.
 // EXECUTOR=0x… preloads an executor as if deployed from this browser (app built without VITE_EXECUTORS).
 // SAFE=1 SAFE_TOKENS=0x…,0x…: the account is a Safe 1/1 of the test account (e2e/safe.cjs), SAFE=2/3 a multisig whose
@@ -300,8 +300,14 @@ const anvil = async (method, params) =>
     if (process.env.TARGET) {
       const field = { mroll: 'Nouveau marché', renew: 'Nouveau PT', debt: 'Nouvelle dette' }[mode] ?? 'Nouveau collatéral'
       const sel = page.locator(`label:has-text("${field}") select`)
-      const label = (await sel.locator('option').allTextContents()).find((t) => t.startsWith(process.env.TARGET + (mode === 'mroll' ? '' : ' ')))
+      const options = await sel.locator('option').allTextContents()
+      const label = options.find((t) => t.startsWith(process.env.TARGET + (mode === 'mroll' ? '' : ' ')))
       console.log('target:', label)
+      // a renamed or delisted token would otherwise leave the default option selected (USDt became USDT, 03/12/2026)
+      if (!label) {
+        fail(`cible ${process.env.TARGET} absente : ${options.join(' | ')}`)
+        return browser.close()
+      }
       await sel.selectOption({ label })
     }
     await page
