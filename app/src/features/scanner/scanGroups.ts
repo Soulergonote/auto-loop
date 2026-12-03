@@ -22,3 +22,8 @@ export function groupLines<T extends Groupable>(lines: T[], apyOf: (l: T) => num
 
 /** What a loop of this pair earns per unit of leverage: collateral yield minus the cost of the debt, before leverage and bonuses. */
 export const spreadOf = (l: { collateralYield: number; borrowCost: number }) => l.collateralYield - l.borrowCost
+
+/** U2: the pinned groups first, each part in the order it came (already sorted). */
+export function pinFirst<T extends Groupable>(groups: Group<T>[], pinned: ReadonlySet<string>): { pinned: Group<T>[]; rest: Group<T>[] } {
+  return { pinned: groups.filter((g) => pinned.has(g.head.group)), rest: groups.filter((g) => !pinned.has(g.head.group)) }
+}

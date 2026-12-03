@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupLines, spreadOf } from './scanGroups'
+import { groupLines, pinFirst, spreadOf } from './scanGroups'
 
 describe('scanner groups', () => {
   it('folds the markets of one pair behind the best one', () => {
@@ -17,5 +17,14 @@ describe('scanner groups', () => {
 
   it('measures the spread before leverage', () => {
     expect(spreadOf({ collateralYield: 0.11, borrowCost: 0.05 })).toBeCloseTo(0.06)
+  })
+
+  it('puts the pinned groups first, keeping the order of each part', () => {
+    const g = groupLines(['A', 'B', 'C', 'D'].map((group, i) => ({ key: group, group, apy: 1 - i / 10 })))
+    const { pinned, rest } = pinFirst(g, new Set(['C', 'A']))
+    expect(pinned.map((x) => x.head.group)).toEqual(['A', 'C'])
+    expect(rest.map((x) => x.head.group)).toEqual(['B', 'D'])
+    expect(pinFirst(g, new Set()).pinned).toEqual([])
+    expect(pinFirst(g, new Set(['A', 'B', 'C', 'D'])).rest).toEqual([])
   })
 })

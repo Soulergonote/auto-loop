@@ -1,5 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_SCANNER, bestPair, cleanScanner, loadScanner, savePair, saveScanner, savedPair, scannerFromQuery, scannerQuery } from './prefs'
+import {
+  DEFAULT_SCANNER,
+  MAX_PINS,
+  bestPair,
+  cleanPins,
+  cleanScanner,
+  loadPins,
+  loadScanner,
+  savePair,
+  savePins,
+  togglePin,
+  saveScanner,
+  savedPair,
+  scannerFromQuery,
+  scannerQuery,
+} from './prefs'
 import type { ScanRow } from './aaveScan'
 
 function fakeStorage() {
@@ -66,5 +81,55 @@ describe('pair the Boucle opens on', () => {
   })
   it('gives none when nothing pays', () => {
     expect(bestPair([row(-0.02), row(0.5, false)])).toBeUndefined()
+  })
+})
+
+describe('pinned pairs (U2)', () => {
+  beforeEach(() => void ((globalThis as { localStorage?: unknown }).localStorage = fakeStorage()))
+  afterEach(() => void delete (globalThis as { localStorage?: unknown }).localStorage)
+  const pin = (group: string) => ({ group, pair: `pair ${group}`, place: 'Plasma · Aave', chainId: 9745, protocol: 'aave' as const })
+
+  it('starts empty and survives a reload', () => {
+    expect(loadPins()).toEqual([])
+    savePins(togglePin([], pin('a')))
+    expect(loadPins()).toEqual([pin('a')])
+  })
+
+  it('toggles back and forth', () => {
+    const one = togglePin([], pin('a'))
+    const two = togglePin(one, pin('b'))
+    expect(two.map((p) => p.group)).toEqual(['a', 'b'])
+    expect(togglePin(two, pin('a')).map((p) => p.group)).toEqual(['b'])
+  })
+
+  it('ignores garbage and duplicates', () => {
+    localStorage.setItem('auto-loop.pins', 'not json')
+    expect(loadPins()).toEqual([])
+    expect(cleanPins({ group: 'a' })).toEqual([])
+    expect(
+      cleanPins([
+        pin('a'),
+        { group: 1 },
+        null,
+        { group: '', pair: '', place: '' },
+        { ...pin('c'), chainId: 'x' },
+        { ...pin('d'), protocol: 'euler' },
+        pin('a'),
+        pin('b'),
+      ]),
+    ).toEqual([pin('a'), pin('b')])
+  })
+
+  it('keeps the last ones past the limit', () => {
+    const many = Array.from({ length: MAX_PINS + 3 }, (_, i) => pin(String(i)))
+    const kept = cleanPins(many)
+    expect(kept).toHaveLength(MAX_PINS)
+    expect(kept[0].group).toBe('3')
+  })
+
+  it('works without storage', () => {
+    delete (globalThis as { localStorage?: unknown }).localStorage
+    expect(loadPins()).toEqual([])
+    expect(() => savePins([pin('a')])).not.toThrow()
   })
 })

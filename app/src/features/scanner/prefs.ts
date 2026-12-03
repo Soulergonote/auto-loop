@@ -52,6 +52,42 @@ export function bestPair(rows: ScanRow[]): ScanRow | undefined {
   return rows.filter((r) => r.correlated && r.apy > 0 && !r.flags.includes('lowCapacity')).sort((a, b) => b.apy - a.apy)[0]
 }
 
+/* ---------- pinned pairs (U2) ---------- */
+
+const PINS_KEY = 'auto-loop.pins'
+/** at most this many pins are kept: the oldest go first */
+export const MAX_PINS = 50
+
+/**
+ * A pair kept at the top of the Scanner: its group key (same from day to day); its name, network and protocol, to show
+ * it when it is not read and to know whether the network and protocol filters leave it.
+ */
+export type Pin = { group: string; pair: string; place: string; chainId: number; protocol: 'aave' | 'morpho' }
+
+/** keeps only well-formed pins, each group once, the last MAX_PINS */
+export function cleanPins(raw: unknown): Pin[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const out: Pin[] = []
+  for (const p of raw) {
+    if (!p || typeof p !== 'object') continue
+    const { group, pair, place, chainId, protocol } = p as Record<string, unknown>
+    if (typeof group !== 'string' || !group || typeof pair !== 'string' || typeof place !== 'string' || seen.has(group)) continue
+    if (typeof chainId !== 'number' || !Number.isInteger(chainId) || (protocol !== 'aave' && protocol !== 'morpho')) continue
+    seen.add(group)
+    out.push({ group, pair, place, chainId, protocol })
+  }
+  return out.slice(-MAX_PINS)
+}
+
+export const loadPins = (): Pin[] => cleanPins(readJson(PINS_KEY))
+export const savePins = (pins: Pin[]) => writeJson(PINS_KEY, pins)
+
+/** pins the pair, or unpins it when it already is */
+export function togglePin(pins: Pin[], pin: Pin): Pin[] {
+  return pins.some((p) => p.group === pin.group) ? pins.filter((p) => p.group !== pin.group) : cleanPins([...pins, pin])
+}
+
 /* ---------- Scanner filters ---------- */
 
 export const SCAN_HFS = ['1.05', '1.1', '1.2', '1.5'] as const
