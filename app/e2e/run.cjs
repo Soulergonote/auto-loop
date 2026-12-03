@@ -19,9 +19,12 @@
 // Also swap (TARGET=wstETH), debt (TARGET=USDt) and refi (TARGET=Ce spoke → Aave Ethereum (Core), Morpho … → ce spoke, … ; no SLIP:
 // the refinance has no swap), PART='50 %' for a partial switch.
 // EXECUTOR=0x… preloads an executor as if deployed from this browser (app built without VITE_EXECUTORS).
+// SAFE=1 SAFE_TOKENS=0x…,0x…: the account is a Safe 1/1 of the test account (e2e/safe.cjs); with BATCH=1 the Safe runs the
+// batch in one Safe transaction (the Ambire way), without it the app must fall back to transactions; any signature fails.
 // E2E_STRICT=1 (weekly workflow): exit code 1 when the action cannot be signed or does not end with a success.
 // Writes <prefix>-avant.png / <prefix>-apres.png and prints the notices. Needs playwright (NODE_PATH=$(npm root -g)).
 const { chromium } = require('playwright')
+const { createSafe, safeExec } = require('./safe.cjs')
 const [, , mode, outPrefix] = process.argv
 const U = process.env.USER_ADDR || '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
 const anvil = async (method, params) =>
@@ -37,6 +40,10 @@ const anvil = async (method, params) =>
     await anvil('anvil_impersonateAccount', [U])
     await anvil('anvil_setBalance', [U, '0x56BC75E2D63100000'])
   }
+  // SAFE=1: a Safe 1/1 owned by the test account holds the funds (SAFE_TOKENS=0x…,0x… moved into it) and is the
+  // account the app sees; every request runs as a Safe transaction sent by the owner (e2e/safe.cjs)
+  const SAFE = process.env.SAFE ? await createSafe(anvil, U, (process.env.SAFE_TOKENS || '').split(',').filter(Boolean)) : undefined
+  if (SAFE) console.log('Safe 1/1:', SAFE, 'owner', U)
   const browser = await chromium.launch()
   const page = await browser.newPage(
     process.env.MOBILE
@@ -85,8 +92,9 @@ const anvil = async (method, params) =>
       const real = Date.now
       Date.now = () => real() + s * 1000
     }, Number(process.env.CLOCK))
+  if (SAFE) await page.exposeFunction('__safeExec', (calls) => safeExec(anvil, SAFE, U, calls))
   await page.addInitScript(
-    ([U, BATCH, CHAIN_HEX]) => {
+    ([U, BATCH, CHAIN_HEX, SAFE]) => {
       let id = 0
       const rpc = async (method, params) => {
         const r = await fetch('http://127.0.0.1:8545', {
@@ -117,13 +125,31 @@ const anvil = async (method, params) =>
         removeListener() {},
         async request({ method, params }) {
           window.__calls.push(method)
-          if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [U]
+          if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [SAFE || U]
+          // a Safe cannot give the key signature the protocols check: the app must never ask for one
+          if (SAFE && method.startsWith('eth_sign')) throw Object.assign(new Error('Safe : signature de message refusée par le test'), { code: 4001 })
+          if (SAFE && method === 'eth_sendTransaction') return window.__safeExec([params[0]])
           if (method === 'eth_chainId') return CHAIN_HEX
           if (method === 'wallet_switchEthereumChain' || method === 'wallet_requestPermissions') return null
           // BATCH=1: an EIP-5792 wallet that sends a batch atomically (the calls one by one, all undone if one fails)
           if (method === 'wallet_getCapabilities') {
             if (!BATCH) throw Object.assign(new Error('Method not supported'), { code: 4200 })
             return { [CHAIN_HEX]: { atomic: { status: 'supported' } } }
+          }
+          if (method === 'wallet_sendCalls' && SAFE) {
+            // one Safe transaction for the whole batch (MultiSendCallOnly), all or nothing
+            const { calls } = params[0]
+            window.__batch = calls.length
+            let receipts = []
+            try {
+              const hash = await window.__safeExec(calls)
+              receipts = [await rpc('eth_getTransactionReceipt', [hash])]
+            } catch (e) {
+              console.error('safe batch failed: ' + e.message)
+            }
+            const id = '0x' + Date.now().toString(16).padStart(64, '0')
+            window.__bundles = { ...window.__bundles, [id]: { ok: receipts.length > 0, receipts } }
+            return { id }
           }
           if (method === 'wallet_sendCalls') {
             const { calls } = params[0]
@@ -161,7 +187,7 @@ const anvil = async (method, params) =>
         },
       }
     },
-    [U, !!process.env.BATCH, CHAIN_HEX],
+    [U, !!process.env.BATCH, CHAIN_HEX, SAFE],
   )
   // the app opens on the Scanner or Positions: the Boucle screen has its own address
   await page.goto(process.env.APP_URL || 'http://localhost:5173/#boucle')
