@@ -8,6 +8,7 @@ import { yieldSourceText } from '../../../services/yield/nativeYield'
 import { verifyMorphoExecutor } from '../../../chain/deploy'
 import { revokeMorphoAuthorization } from '../../../protocols/morpho/execute'
 import { useAtomicBatch } from '../../../chain/batch'
+import { useCanSign } from '../../../chain/account'
 import { explainError } from '../../../chain/tx'
 import { fmtLltv, fmtAddress, fmtAmount, fmtDate, fmtDollars, fmtPct, fmtPrice, ptShortSymbol } from '../../../ui/format'
 import { lastCollateral, morphoStateHistoryQuery, ORACLE_KIND_TEXT, supplyLosses, useOracleKind } from '../../../protocols/morpho/marketInfo'
@@ -51,6 +52,8 @@ export type MorphoCtx = {
   account?: Address
   aggregator: AggregatorChoice
   batch: boolean
+  /** the account can sign Morpho's and Aave's messages: false for an account with code (a Safe), which uses transactions */
+  permit: boolean
   /** markets of the network (same API list), for the roll targets */
   markets: MorphoMarket[]
   common: ReactNode
@@ -205,6 +208,7 @@ export function MorphoView({ net, networkSelect, account, aggregator, common, no
   const losses = history.data ? supplyLosses(history.data) : []
   const merkl = market ? morphoMerkl(merklQ.data, { id: market.id, collateral: market.collateral.address, loan: market.loan.address }) : NO_MORPHO_MERKL
   const batch = useAtomicBatch(chainId, account) === true
+  const permit = useCanSign(chainId, account)
   const slow = useSlow(listed.isPending)
   const [revoking, setRevoking] = useState<string>()
   const [revokeError, setRevokeError] = useState<string>()
@@ -498,6 +502,7 @@ export function MorphoView({ net, networkSelect, account, aggregator, common, no
     account,
     aggregator,
     batch,
+    permit,
     markets,
     common,
     head,

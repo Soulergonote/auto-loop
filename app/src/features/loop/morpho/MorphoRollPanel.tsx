@@ -196,7 +196,7 @@ export function MorphoRollPanel({ ctx, renew }: { ctx: MorphoCtx; renew: boolean
         if (fresh.simulated) throw new Error('Plus de devis réel disponible')
       }
       const p = plan(fresh)!
-      const hash = await executeMorpho(p, rollAction(p), { batch: ctx.batch, nonce: user.nonce }, setBusy)
+      const hash = await executeMorpho(p, rollAction(p), { batch: ctx.batch, permit: ctx.permit, nonce: user.nonce }, setBusy)
       const outcome = await readMorphoOutcome(net.chain.id, hash, p.executor, p.user)
       // the position now lives on the target market: the view switches to it and shows this result there
       ctx.onMoved(T!.id, { ok: true, text: 'Position déplacée.', hash, details: outcome && morphoOutcomeLines(outcome, C, L, T!.collateral) })
@@ -212,8 +212,15 @@ export function MorphoRollPanel({ ctx, renew }: { ctx: MorphoCtx; renew: boolean
     : [
         ...(user.authorized
           ? []
-          : [{ label: 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation' }]),
+          : [
+              {
+                label: ctx.permit
+                  ? 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation'
+                  : 'Autoriser le contrat sur Morpho (transaction)',
+              },
+            ]),
         { label: 'Signer la transaction : tout en une fois, la dette ne fait que changer de marché' },
+        ...(user.authorized || ctx.permit ? [] : [{ label: 'Retirer l’autorisation Morpho (transaction)' }]),
       ]
 
   // the new collateral's USD price; the drop is against the loan token, as Morpho's oracle sees it

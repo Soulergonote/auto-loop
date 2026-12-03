@@ -303,6 +303,7 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
         openAction(p),
         {
           batch: ctx.batch,
+          permit: ctx.permit,
           nonce: user?.nonce ?? 0n,
           capital: p.capitalAmount > 0n ? { token: K.address, amount: p.capitalAmount, allowance: capAllowance } : undefined,
         },
@@ -328,8 +329,15 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
         ...(needsApprove ? [{ label: `Autoriser le contrat à prendre ${fmtAmount(initial ?? 0n, K.decimals)} ${K.symbol} (transaction, une fois)` }] : []),
         ...(authorized
           ? []
-          : [{ label: 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation à sa fin' }]),
+          : [
+              {
+                label: ctx.permit
+                  ? 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation à sa fin'
+                  : 'Autoriser le contrat sur Morpho (transaction)',
+              },
+            ]),
         { label: 'Signer la transaction : flash loan, swap, dépôt et emprunt en une fois' },
+        ...(authorized || ctx.permit ? [] : [{ label: 'Retirer l’autorisation Morpho (transaction)' }]),
       ]
 
   // the price is the collateral's USD one; the drop is against the loan token, as Morpho's oracle sees it

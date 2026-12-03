@@ -253,14 +253,41 @@ export function refinanceBatchCalls(p: MorphoRefinancePlan): BatchCall[] {
 
 const sender = (tx: MorphoTx) => ({ chainId: tx.net.chain.id, user: tx.user })
 
+/** For an account that cannot sign (a Safe without batches): the executor's Morpho authorization by transaction. */
+const setAuthorization = (tx: MorphoTx, on: boolean, onStep: Progress) =>
+  userTx(
+    sender(tx),
+    { address: tx.net.morpho, abi: morphoAbi, functionName: 'setAuthorization', args: [tx.executor, on] },
+    on ? 'Autorisation du contrat sur Morpho' : 'Retrait de l’autorisation Morpho',
+    onStep,
+  )
+
+/**
+ * Without signatures: grants by transaction, runs `send` (the plain call), then revokes whatever it did, plus any
+ * `undo` given (allowances back), last in first out.
+ */
+async function withTransactions(tx: MorphoTx, authorized: boolean, onStep: Progress, send: () => Promise<Hash>, undo: (() => Promise<unknown>)[] = []) {
+  if (!authorized) {
+    await setAuthorization(tx, true, onStep)
+    undo.push(() => setAuthorization(tx, false, onStep))
+  }
+  try {
+    return await send()
+  } finally {
+    for (const u of undo.reverse()) await u()
+  }
+}
+
 /**
  * Sends the action. `batch`: one atomic confirmation. Otherwise: capital approval (transaction) when needed, the two
- * signatures unless the executor is already authorized, then the call, simulated first.
+ * signatures unless the executor is already authorized, then the call, simulated first. `permit: false` (an account
+ * with code, a Safe, which cannot sign): the authorization by transaction, the plain call, the authorization taken
+ * back by transaction.
  */
 export async function executeMorpho(
   tx: MorphoTx,
   a: Action,
-  opts: { batch: boolean; nonce: bigint; capital?: { token: Address; amount: bigint; allowance: bigint } },
+  opts: { batch: boolean; nonce: bigint; permit?: boolean; capital?: { token: Address; amount: bigint; allowance: bigint } },
   onStep: Progress,
 ): Promise<Hash> {
   if (opts.batch) return sendBatchTx(sender(tx), morphoBatchCalls(tx, a, opts.capital), onStep, tx.executor)
@@ -271,6 +298,7 @@ export async function executeMorpho(
       'Approbation du capital',
       onStep,
     )
+  if (opts.permit === false) return withTransactions(tx, tx.authorized, onStep, () => sendAction(tx, a, onStep))
   const auth = tx.authorized ? undefined : await signAuthorizations(tx, opts.nonce, onStep)
   return sendAction(tx, a, onStep, auth)
 }
@@ -286,23 +314,38 @@ const sendAction = (tx: MorphoTx, a: Action, onStep: Progress, auth?: AuthSigs, 
 /**
  * Refinances. `batch`: one atomic confirmation. Otherwise: the eMode switch when needed (transaction), the Aave
  * permit or delegation signature (a transaction when the executor is authorized on Morpho for good, the plain call
- * takes no signature), the two Morpho signatures, then the call.
+ * takes no signature), the two Morpho signatures, then the call. `permit: false` (a Safe): every allowance by
+ * transaction, the plain call, then the Morpho authorization and the Aave allowance back.
  */
-export async function executeRefinance(p: MorphoRefinancePlan, opts: { batch: boolean; nonce: bigint }, onStep: Progress): Promise<Hash> {
+export async function executeRefinance(p: MorphoRefinancePlan, opts: { batch: boolean; nonce: bigint; permit?: boolean }, onStep: Progress): Promise<Hash> {
   const a = refinanceAction(p) // checks the plan before anything is signed
   const chainId = p.net.chain.id
   if (opts.batch) return sendBatchTx(sender(p), refinanceBatchCalls(p), onStep, p.executor)
   // transactions of the user's own on Aave: eMode, approval, delegation
   if (p.eModeTarget !== undefined)
     await userTx(sender(p), { address: p.pool, abi: poolAbi, functionName: 'setUserEMode', args: [p.eModeTarget] }, 'Activation de l’eMode', onStep)
+  const aaveTx = (amount: bigint, what: string) =>
+    userTx(
+      sender(p),
+      p.toMorpho
+        ? { address: p.aave.token, abi: erc20Abi, functionName: 'approve', args: [p.executor, amount] }
+        : { address: p.aave.token, abi: debtTokenAbi, functionName: 'approveDelegation', args: [p.executor, amount] },
+      what,
+      onStep,
+    )
+  const aaveWhat = p.toMorpho ? 'Approbation du collatéral Aave' : 'Délégation d’emprunt Aave'
+  if (opts.permit === false) {
+    const undo: (() => Promise<unknown>)[] = []
+    if (p.aave.need > p.aave.allowance) {
+      await aaveTx(p.aave.need, aaveWhat)
+      undo.push(() => aaveTx(p.aave.allowance, `${aaveWhat} : retour à sa valeur d’avant`))
+    }
+    return withTransactions(p, p.authorized, onStep, () => sendAction(p, a, onStep), undo)
+  }
   let aaveSig: ExecutorSignature | undefined
   if (p.aave.need > p.aave.allowance) {
-    if (p.authorized) {
-      const call = p.toMorpho
-        ? { address: p.aave.token, abi: erc20Abi, functionName: 'approve', args: [p.executor, p.aave.need] }
-        : { address: p.aave.token, abi: debtTokenAbi, functionName: 'approveDelegation', args: [p.executor, p.aave.need] }
-      await userTx(sender(p), call, p.toMorpho ? 'Approbation du collatéral Aave' : 'Délégation d’emprunt Aave', onStep)
-    } else {
+    if (p.authorized) await aaveTx(p.aave.need, aaveWhat)
+    else {
       onStep(p.toMorpho ? 'Signature : autoriser le contrat à prendre le collatéral sur Aave…' : 'Signature : déléguer l’emprunt sur Aave au contrat…')
       aaveSig = p.toMorpho
         ? await signATokenPermit(chainId, p.user, p.aave.token, p.executor, p.aave.need)

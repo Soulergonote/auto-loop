@@ -143,7 +143,7 @@ export function MorphoClosePanel({ ctx, seedTarget }: { ctx: MorphoCtx; seedTarg
         if (fresh.minOut < repay) throw new Error('Le nouveau devis ne couvre plus la dette : recoter')
       }
       const p = plan(fresh)!
-      const hash = await executeMorpho(p, closeAction(p), { batch: ctx.batch, nonce: user?.nonce ?? 0n }, setBusy)
+      const hash = await executeMorpho(p, closeAction(p), { batch: ctx.batch, permit: ctx.permit, nonce: user?.nonce ?? 0n }, setBusy)
       const outcome = await readMorphoOutcome(net.chain.id, hash, p.executor, p.user)
       setResult({ ok: true, text: full ? 'Position fermée.' : 'Position réduite.', hash, details: outcome && morphoOutcomeLines(outcome, C, L) })
       ctx.onDone()
@@ -160,8 +160,15 @@ export function MorphoClosePanel({ ctx, seedTarget }: { ctx: MorphoCtx; seedTarg
     : [
         ...(authorized
           ? []
-          : [{ label: 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation' }]),
+          : [
+              {
+                label: ctx.permit
+                  ? 'Signer deux messages Morpho (sans gas) : autoriser le contrat pour cette transaction, puis retirer cette autorisation'
+                  : 'Autoriser le contrat sur Morpho (transaction)',
+              },
+            ]),
         { label: 'Signer la transaction : flash loan, remboursement, retrait et swap en une fois' },
+        ...(authorized || ctx.permit ? [] : [{ label: 'Retirer l’autorisation Morpho (transaction)' }]),
       ]
 
   const back = [
