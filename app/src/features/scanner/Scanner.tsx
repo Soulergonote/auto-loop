@@ -8,11 +8,23 @@ import { ExtLink } from '../../ui/ExtLink'
 import { withData } from '../../services/queryData'
 import { snapshotQuery } from '../../protocols/aave/snapshot'
 import { scanMarket, type ScanFlag } from './aaveScan'
-import { groupLines, spreadOf } from './scanGroups'
+import { groupLines, pinFirst, spreadOf, type Group } from './scanGroups'
 import { estimatedRoundTripUsd, gainPerYearUsd, parseAmountUsd, paybackDays } from './sizing'
 import type { PairKind } from '../../domain/slippage'
 import { useDebounced } from '../../ui/useDebounced'
-import { SCAN_CAPACITIES, SCAN_CAPACITY_USD, SCAN_HFS, loadScanner, saveScanner, scannerQuery, type ScannerPrefs } from './prefs'
+import {
+  SCAN_CAPACITIES,
+  SCAN_CAPACITY_USD,
+  SCAN_HFS,
+  loadPins,
+  loadScanner,
+  savePins,
+  saveScanner,
+  scannerQuery,
+  togglePin,
+  type Pin,
+  type ScannerPrefs,
+} from './prefs'
 import { morphoMarketsQuery, type MorphoMarket } from '../../protocols/morpho/markets'
 import { scanMorpho, type MorphoScanFlag } from './morphoScan'
 import { ptInfosQuery } from '../../protocols/pendle/pt'
@@ -157,6 +169,27 @@ const flagTags = (flags: (ScanFlag | MorphoScanFlag)[]) =>
   ))
 
 /** The net APY of a line, one row per contribution (deposit rate apart from the token's own yield), the net APY last. */
+/** U2: pins the pair at the top of the Scanner, or unpins it; never opens the line. */
+function PinStar({ on, pair, onClick }: { on: boolean; pair: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`pin-star ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      aria-label={`${on ? 'Désépingler' : 'Épingler'} ${pair}`}
+      title={on ? 'Épinglée en tête : cliquer pour la retirer' : 'Épingler en tête du Scanner'}
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path d="M8 1.6l1.98 4.1 4.52.62-3.29 3.15.8 4.48L8 11.8l-4.01 2.15.8-4.48L1.5 6.32l4.52-.62z" />
+      </svg>
+    </button>
+  )
+}
+
 function ApyBreakdown({ line: l, bonusUrls = [] }: { line: Line; bonusUrls?: string[] }) {
   const { lines, total } = apyLines(l.parts, { lends: l.protocol === 'aave' })
   const signed = (x: number) => `${x > 0 ? '+' : ''}${fmtPct(x)}`
@@ -239,6 +272,15 @@ export function Scanner({
     if (window.location.hash.startsWith('#scanner') && window.location.hash !== target) window.history.replaceState(null, '', target)
   }, [protocol, scope, hfText, filter, showNegative, noBonus, capacity])
   const [search, setSearch] = useState('')
+  // U2: pairs pinned at the top, in this browser
+  const [pins, setPins] = useState(loadPins)
+  const pinned = useMemo(() => new Set(pins.map((p) => p.group)), [pins])
+  const flipPin = (pin: Pin) =>
+    setPins((ps) => {
+      const next = togglePin(ps, pin)
+      savePins(next)
+      return next
+    })
   // capital to loop, USD: rates right after the loop, gain a year, pairs too small greyed
   const [amountText, setAmountText] = useState('')
   const amountUsd = useDebounced(parseAmountUsd(amountText), 400)
@@ -558,14 +600,15 @@ export function Scanner({
     .filter(Boolean)
   // « Toutes » (key 1k) hides nothing, not even an almost full market
   const minCapacity = capacity === '1k' ? 0 : SCAN_CAPACITY_USD[capacity]
+  const inScope = (r: { protocol: Line['protocol']; pair: string }) =>
+    (protocol === 'all' || r.protocol === protocol) && words.every((w) => r.pair.toLowerCase().includes(w))
+  // U2: a pinned pair passes the content filters (kind of pair, negative APY, capacity), not the network, protocol or search
   const matching = rows.filter(
     (r) =>
-      (filter === 'all' || (filter === 'stable' ? r.stable : r.correlated)) &&
-      (protocol === 'all' || r.protocol === protocol) &&
-      words.every((w) => r.pair.toLowerCase().includes(w)) &&
-      (showNegative || r.apy > 0 || r.nativeUnknown),
+      inScope(r) &&
+      (pinned.has(r.group) || ((filter === 'all' || (filter === 'stable' ? r.stable : r.correlated)) && (showNegative || r.apy > 0 || r.nativeUnknown))),
   )
-  const shown = matching.filter((r) => r.capacityUsd >= minCapacity)
+  const shown = matching.filter((r) => pinned.has(r.group) || r.capacityUsd >= minCapacity)
   // pairs the other filters keep and the capacity hides, counted once per group (as the table shows them)
   const tooSmall = new Set(matching.filter((r) => r.capacityUsd < minCapacity && r.capacityUsd >= SCAN_CAPACITY_USD['1k']).map((r) => r.group))
   shown.forEach((r) => tooSmall.delete(r.group))
@@ -616,8 +659,12 @@ export function Scanner({
   const [opened, setOpened] = useState<string>()
   // J3: 30-day mini-curve of each shown line (A6: of every filtered line, to sort on them); per-network progress
   // while reading. I7: what was read, what did not answer
+  const firstRows = (gs: Group<Line>[]) => {
+    const split = pinFirst(gs, pinned)
+    return { pinned: split.pinned, rest: all ? split.rest : split.rest.slice(0, ROWS), more: split.rest.length }
+  }
   const sparks = useSparklines(
-    (historySort || all ? byToday : byToday.slice(0, ROWS)).map((g) => g.head),
+    (historySort ? byToday : (({ pinned: p, rest }) => [...p, ...rest])(firstRows(byToday))).map((g) => g.head),
     !historySort || loading === 0,
   )
   const stats = new Map(
@@ -630,7 +677,28 @@ export function Scanner({
   // is steady for nothing, it ranks after those that earn
   const historyValue = (st: { average: number; deviation: number }) => (sort.key === 'apy30' ? st.average : st.average > 0 ? -st.deviation : -1 - st.deviation)
   const groups = historySort ? order(new Map([...stats].map(([k, st]) => [k, historyValue(st)]))) : byToday
-  const visible = all ? groups : groups.slice(0, ROWS)
+  const top = firstRows(groups)
+  const visible = [...top.pinned, ...top.rest]
+  // pins with no line once everything is read (market gone, network failing), within the network and protocol filters
+  const unread = loading > 0 ? [] : pins.filter((p) => (chain === 'all' || p.chainId === chain) && inScope(p) && !rows.some((r) => r.group === p.group))
+  const lastPinned = unread.length ? unread[unread.length - 1].group : top.pinned.length ? top.pinned[top.pinned.length - 1].head.group : undefined
+  const hasRest = top.rest.length > 0
+  const unreadRows = unread.map((p) => (
+    <tr key={`pin-${p.group}`} className={`dim ${hasRest && p.group === lastPinned ? 'pinned-last' : ''}`}>
+      <td className="lead" colSpan={amountUsd !== undefined ? 10 : 9}>
+        <b className="scan-pair">
+          <PinStar on pair={p.pair} onClick={() => flipPin(p)} />
+          {p.pair}
+        </b>
+        <div className="tags">
+          <span className="scan-place">
+            <Place text={p.place} />
+          </span>
+          <Tag>non lue</Tag>
+        </div>
+      </td>
+    </tr>
+  ))
   const progress = networkProgress([
     ...markets.map((m, i) => ({ label: networkName(m.label), pending: snapshots[i].isPending, failed: snapshots[i].isError })),
     ...morphoNets.map((n, i) => ({ label: n.label, pending: morphoLists[i].isPending, failed: morphoLists[i].isError })),
@@ -772,7 +840,7 @@ export function Scanner({
             ))}
           </p>
         )}
-        {visible.length > 0 || loading > 0 ? (
+        {visible.length > 0 || unread.length > 0 || loading > 0 ? (
           <table className="reserves scan cards">
             <thead>
               <tr>
@@ -789,13 +857,24 @@ export function Scanner({
               </tr>
             </thead>
             <tbody>
-              {visible.map(({ head: r, variants }) => {
+              {visible.map(({ head: r, variants }, i) => {
                 const open = opened === r.group
+                // the rule under the pinned block, when lines follow it
+                const pinRule = hasRest && r.group === lastPinned
                 return (
                   <Fragment key={r.group}>
-                    <tr className={`${r.open ? 'clickable' : ''} ${r.fits ? '' : 'dim'} ${open ? 'open' : ''}`} onClick={r.open}>
+                    {i === top.pinned.length && unreadRows}
+                    <tr
+                      className={`${r.open ? 'clickable' : ''} ${r.fits ? '' : 'dim'} ${open ? 'open' : ''} ${pinRule ? 'pinned-last' : ''}`}
+                      onClick={r.open}
+                    >
                       <td className="lead">
                         <b className="scan-pair">
+                          <PinStar
+                            on={pinned.has(r.group)}
+                            pair={r.pair}
+                            onClick={() => flipPin({ group: r.group, pair: r.pair, place: r.place, chainId: r.tokens.chainId, protocol: r.protocol })}
+                          />
                           {r.pair}
                           {r.links.map((l) => (
                             <ExtLink key={l.title} href={l.href} title={l.title} />
@@ -946,6 +1025,7 @@ export function Scanner({
                   </Fragment>
                 )
               })}
+              {top.rest.length === 0 && unreadRows}
               {loading > 0 &&
                 visible.length < 5 &&
                 Array.from({ length: 5 - visible.length }, (_, i) => (
@@ -972,10 +1052,10 @@ export function Scanner({
             </button>
           </p>
         )}
-        {groups.length > ROWS && (
+        {top.more > ROWS && (
           <div className="actions">
             <span className="muted small">
-              {all ? groups.length : ROWS} paires sur {groups.length}.
+              {visible.length} paires sur {groups.length}.
             </span>
             <button className="btn small" onClick={() => setAll(!all)}>
               {all ? `Afficher les ${ROWS} premières` : 'Afficher toutes les paires'}
