@@ -241,21 +241,9 @@ const anvil = async (method, params) =>
     await page.locator('.card button:has-text("Gérer")').first().click({ timeout: 120000 })
     await page.waitForTimeout(5000)
   }
-  // COLL=cbETH: another collateral than the default pair's
-  if (process.env.COLL) {
-    // the collateral picker: open it, search the symbol, take the first match
-    await page.locator('.picker:has-text("Collatéral") .picker-btn').first().click()
-    await page.getByLabel('Rechercher : Collatéral').fill(process.env.COLL)
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(5000)
-  }
-  // DEBT=USDC (Morpho): the loan token of the market, after the collateral
-  if (process.env.DEBT) {
-    await page.locator('.picker:has-text("Dette") .picker-btn').first().click()
-    await page.getByLabel('Rechercher : Dette').fill(process.env.DEBT)
-    await page.keyboard.press('Enter')
-    await page.waitForTimeout(5000)
-  }
+  // COLL=cbETH: another collateral than the default pair's; DEBT=USDC: the debt (Morpho: the loan token of the market)
+  if (process.env.COLL) await pickToken(page, 'Collatéral', process.env.COLL)
+  if (process.env.DEBT) await pickToken(page, 'Dette', process.env.DEBT)
   if (mode === 'roll2') return roll2(page, browser)
   if (mode === 'refi') {
     await page.getByRole('radio', { name: 'Refinancer' }).click({ timeout: 60000 })
@@ -403,6 +391,28 @@ const anvil = async (method, params) =>
   }
   await browser.close()
 })()
+
+/**
+ * Picks a token in a searchable picker: open it, search the symbol, take the first match. Tried again when the picker
+ * is re-rendered while open (the v4 and Morpho screens rebuild the market card once the pair's state arrives, which
+ * takes a while on a cold fork).
+ */
+async function pickToken(page, label, symbol) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.locator(`.picker:has-text("${label}") .picker-btn`).first().click({ timeout: 30000 })
+      await page.getByLabel(`Rechercher : ${label}`).fill(symbol, { timeout: 10000 })
+      await page.keyboard.press('Enter')
+      break
+    } catch (e) {
+      if (attempt >= 4) throw e
+      console.log(`picker ${label} re-rendered, again (${attempt})`)
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(5000)
+    }
+  }
+  await page.waitForTimeout(5000)
+}
 
 function fail(why) {
   console.log('E2E FAIL:', why)
