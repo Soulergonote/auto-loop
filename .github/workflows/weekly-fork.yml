@@ -47,7 +47,7 @@ jobs:
             env: "PAIR=WETH/USDC AMOUNT=1 LEV=3 SLIP='1 %'"
             # plain AMMs only: Base's oracle-priced pools quote from live state the frozen fork does not have, and a
             # route through them reverts there (ExecutionFailed() from the aggregator's executor, 15/11/2026)
-            vite: 'VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,AerodromeSlipstream,AerodromeSlipstreamFactory3,PancakeswapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,aerodrome-cl,pancake-v3'
+            vite: 'VITE_TYCHO_API_URL=off VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,AerodromeSlipstream,AerodromeSlipstreamFactory3,PancakeswapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,aerodrome-cl,pancake-v3'
           # Plasma: 1 000 USDe at 3x against USDT0. Was USDe/GHO (the pair used for real) until 03/12/2026: GHO has almost
           # no DEX liquidity left on Plasma (KyberSwap: no GHO → USDe route, 1 000 USDe → 3.6 GHO), so the test failed
           # on the market, not on the app
@@ -72,7 +72,7 @@ jobs:
             close: "COLL=wstETH DEBT=USDt SLIP='1 %'"
             # plain AMMs only, as on Base: Velora routes USDC → WETH through metric-v1 (oracle-priced), which reverts on
             # the frozen fork (16/11/2026)
-            vite: 'VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,UniswapV2,PancakeswapV3,SushiSwapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,uniswap,pancake-v3,sushiswap-v3'
+            vite: 'VITE_TYCHO_API_URL=off VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,UniswapV2,PancakeswapV3,SushiSwapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,uniswap,pancake-v3,sushiswap-v3'
           # Morpho Blue on Ethereum: 1 000 USDC at 3x on wstETH / USDC (LLTV 86 %), its own contract deployed from the
           # app; then refinanced to Aave Ethereum (Prime) and back (LeverageExecutorMorpho.refinance)
           - net: morpho
@@ -84,7 +84,10 @@ jobs:
             middle: |
               env COLL=wstETH DEBT=USDC TARGET='Morpho → Aave Ethereum (Prime)' WAIT=60000 node e2e/run.cjs refi refi
               env COLL=wstETH DEBT=USDC TARGET='Aave Ethereum (Prime) → Morpho' WAIT=60000 node e2e/run.cjs refi refi2
-            vite: 'VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,UniswapV2,PancakeswapV3,SushiSwapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,uniswap,pancake-v3,sushiswap-v3'
+            vite: 'VITE_TYCHO_API_URL=off VITE_VELORA_INCLUDE_DEXS=UniswapV3,UniswapV4,UniswapV2,PancakeswapV3,SushiSwapV3 VITE_KYBER_INCLUDED_SOURCES=uniswapv3,uniswap-v4,uniswap,pancake-v3,sushiswap-v3'
+    # VITE_TYCHO_API_URL=off where the sources are limited to plain AMMs: Tycho takes no source list, and its route
+    # through a pool that quotes from live state reverts on the frozen fork (Dispatcher__CallbackReverted on the v4
+    # swap of collateral, 03/12/2026)
     defaults:
       run:
         working-directory: app
