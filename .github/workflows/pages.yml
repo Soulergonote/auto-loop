@@ -20,7 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # R3: never publish a bytecode that the sources do not compile to (skipped on the hourly data refresh)
+  bytecode:
+    if: github.event_name != 'schedule'
+    uses: ./.github/workflows/bytecode.yml
+
   build:
+    needs: bytecode
+    if: ${{ !cancelled() && (needs.bytecode.result == 'success' || needs.bytecode.result == 'skipped') }}
     runs-on: ubuntu-24.04
     defaults:
       run:

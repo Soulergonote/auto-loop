@@ -1,0 +1,44 @@
+name: Bytecode reproductible
+
+# R3: the bytecode the app deploys (app/src/generated/) must be what the sources of this commit compile to, with the
+# pinned compiler; forge must build the same (tests, Sourcify); every frozen copy must come from its recorded commit.
+# Called by contracts.yml and pages.yml; also runs on its own.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bytecode:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # --legacy recompiles the frozen copies from their commits
+          fetch-depth: 0
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: contracts/package-lock.json
+      - uses: actions/cache@v6
+        with:
+          path: contracts/lib
+          key: contracts-lib-${{ hashFiles('contracts/script/setup.sh') }}
+      - run: bash script/setup.sh
+      - run: npm ci
+      - name: Bytecode de l'app = sources du commit
+        run: node script/export-bytecode.cjs --check
+      - name: Copies figées = sources de leur commit
+        run: node script/export-bytecode.cjs --legacy
+      - run: forge build
+      - name: forge = app
+        run: node script/check-forge-parity.cjs
