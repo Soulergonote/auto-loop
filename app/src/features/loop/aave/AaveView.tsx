@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { formatUnits, type Address } from 'viem'
-import { networkName, protocolName, DEMO, type AggregatorChoice, type Market, type Token } from '../../../config'
+import { ghoOn, networkName, protocolName, DEMO, type AggregatorChoice, type Market, type Token } from '../../../config'
 import { eligibleEModes, useEModeCategories, useMarket, withEMode, withIncentives } from '../../../protocols/aave/useMarket'
 import { headlinePages, useCampaigns } from '../../../services/merkl'
 import { fmtDate, fmtPct, fmtPrice } from '../../../ui/format'
@@ -87,6 +87,9 @@ function AaveViewBody({
   // a PT in its last month (or matured) can be rolled into a later one, without closing
   const pt = r?.collateral.pt
   const canRenew = canSwap && !!pt && needsRenewal(pt)
+  // a GHO pair on a chain with a GHO Stability Module: the current contract swaps GHO there at 1:1
+  const gho = ghoOn(m.chain.id)
+  const ghoPair = !!gho && [collateral.address, debt.address].some((a) => a.toLowerCase() === gho.toLowerCase())
   const averages = useRateAverages(m.chain.id, m.pool, [collateral.address, debt.address])
   // where each token's own yield comes from, shown under the rates
   const nativeNotes = r
@@ -98,6 +101,9 @@ function AaveViewBody({
       {notes}
       {!DEMO && (pt || r?.debt.pt) && m.executorVersion === 2 && !m.executorPendle && m.executorSource === 'wallet' && (
         <DeployPanel market={m} upgrade="pendle" onReady={onExecutor} />
+      )}
+      {!DEMO && ghoPair && m.executorVersion === 2 && !m.executorGsm && m.executorSource === 'wallet' && (
+        <DeployPanel market={m} upgrade="gsm" onReady={onExecutor} />
       )}
       <Card
         title={

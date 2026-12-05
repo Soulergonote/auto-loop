@@ -135,7 +135,13 @@ export function App() {
       !declared.executor
         ? declared
         : check.data
-          ? { ...declared, executorVersion: check.data.version, executorPendle: check.data.pendle, executorDebtSwap: check.data.debtSwap }
+          ? {
+              ...declared,
+              executorVersion: check.data.version,
+              executorPendle: check.data.pendle,
+              executorDebtSwap: check.data.debtSwap,
+              executorGsm: check.data.gsm,
+            }
           : { ...declared, executor: undefined },
     [declared, check.data],
   )
