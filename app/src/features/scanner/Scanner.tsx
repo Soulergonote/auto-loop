@@ -49,7 +49,7 @@ import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
 
-/** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
+/** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards), « Renouveler » (a PT near maturity) or « Changer d'eMode ». */
 export type Pick = {
   marketId: string
   collateral: Address
@@ -57,7 +57,7 @@ export type Pick = {
   emode: number
   leverage: number
   /** the Boucle tab to open; « close » starts its slider at `leverage` (a rebalance from Positions) */
-  tab?: 'reinvest' | 'renew' | 'close'
+  tab?: 'reinvest' | 'renew' | 'close' | 'emode'
   /** capital to fill in, collateral units as typed text (from the Scanner's amount) */
   amount?: string
 }

@@ -382,6 +382,9 @@ function MarketPosition({
                 Réinvestir
               </button>
             )}
+            <button className="btn small" onClick={() => manage('emode')}>
+              Changer d’eMode
+            </button>
             <button className="btn small" onClick={() => manage()}>
               Gérer
             </button>
