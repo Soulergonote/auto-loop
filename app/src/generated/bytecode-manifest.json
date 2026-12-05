@@ -43,6 +43,14 @@
       "bytes": 25637,
       "keccak256": "0xb701de1e7007ae45a76ba1487d4449bef24338ae9b59a1f4f2b177c57b487220"
     },
+    "GSM_ADAPTER_BYTECODE": {
+      "source": "src/GsmSwapAdapter.sol",
+      "contract": "GsmSwapAdapter",
+      "viaIR": false,
+      "commit": null,
+      "bytes": 3650,
+      "keccak256": "0x21a0f2df876adc063545aacf5f960620cf58c909e1e93c913444ecc1a47b4668"
+    },
     "EXECUTOR_BYTECODE_V2_0": {
       "source": "src/LeverageExecutorV2.sol",
       "contract": "LeverageExecutorV2",
