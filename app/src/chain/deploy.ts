@@ -129,6 +129,9 @@ export async function verifyExecutor(market: Market, address: Address): Promise<
   let debtSwap = false
   for (const [v, data, swaps] of [
     [2, deployDataV2(market), true],
+    // the same code (routers live in storage): the dry run of the current list reverts while the GSM adapter has no
+    // code on the chain, so the list without it stands in
+    ...(gsmsOn(market.chain.id).length ? ([[2, deployDataV2(market, ['gsm']), true]] as const) : []),
     // a fork (SparkLend) refuses the earlier builds' flash loan into debt: only the current v2 opens there
     ...(market.fork
       ? []
