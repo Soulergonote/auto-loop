@@ -331,8 +331,8 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
 
         {all.reserves && targets.length === 0 ? (
           <p className="muted">
-            Aucun autre actif empruntable {emode ? `dans l’eMode « ${emode.label} » du compte` : 'sur ce marché'}. Pour changer d’eMode : fermer la position,
-            puis l’ouvrir avec un autre eMode.
+            Aucun autre actif empruntable {emode ? `dans l’eMode « ${emode.label} » du compte` : 'sur ce marché'}. Pour changer d’eMode : onglet « Changer
+            d’eMode ».
           </p>
         ) : (
           <div className="grid2">
