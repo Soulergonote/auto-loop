@@ -210,15 +210,19 @@ export const snapshotQuery = (market: Market) => ({
 
 export type UserPosition = { holdings: Holding[]; healthFactor: number; eModeCategory: number }
 
+/** Whether the account uses reserve `id` as collateral: bit 2·id + 1 of its Aave user configuration. */
+export const usesAsCollateral = (config: bigint, id: number) => ((config >> BigInt(2 * id + 1)) & 1n) === 1n
+
 /** An account's balances on every reserve of the market, its health factor and eMode. */
 export async function loadUserPosition(snapshot: Snapshot, user: Address): Promise<UserPosition> {
   const chainId = snapshot.market.chain.id
   const pool = { chainId, address: snapshot.market.pool, abi: poolAbi } as const
-  const [[account, emode], balances] = await Promise.all([
+  const [[account, emode, config], balances] = await Promise.all([
     readContracts(wagmiConfig, {
       contracts: [
         { ...pool, functionName: 'getUserAccountData', args: [user] },
         { ...pool, functionName: 'getUserEMode', args: [user] },
+        { ...pool, functionName: 'getUserConfiguration', args: [user] },
       ],
       allowFailure: false,
     }),
@@ -234,7 +238,14 @@ export async function loadUserPosition(snapshot: Snapshot, user: Address): Promi
     .map((reserve, i) => {
       const supplied = balances[2 * i]
       const borrowed = balances[2 * i + 1]
-      return { reserve, supplied, borrowed, suppliedBase: toBase(supplied, reserve.side), borrowedBase: toBase(borrowed, reserve.side) }
+      return {
+        reserve,
+        supplied,
+        borrowed,
+        suppliedBase: toBase(supplied, reserve.side),
+        borrowedBase: toBase(borrowed, reserve.side),
+        asCollateral: usesAsCollateral(config.data, reserve.id),
+      }
     })
     .filter((h) => h.supplied > 0n || h.borrowed > 0n)
   return { holdings, healthFactor: account[1] === 0n ? Infinity : Number(account[5]) / 1e18, eModeCategory: Number(emode) }

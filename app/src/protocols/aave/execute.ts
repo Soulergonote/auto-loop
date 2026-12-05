@@ -179,8 +179,12 @@ async function wrapNative(chainId: number, wrapped: Address, value: bigint, acco
   if (receipt.status !== 'success') throw new Error('La conversion du token natif a échoué')
 }
 
-/** eMode is a setting of the user's own Aave account: only the user can change it, the executor cannot. */
-async function setEMode(p: OpenPlan, categoryId: number, onStep: Progress) {
+/**
+ * Puts the account in eMode `categoryId` (0: leaves eMode), its own Aave setting: only the user can change it, not the
+ * executor. Simulated first, so a switch Aave would refuse (debt not borrowable, health factor under 1) never reaches
+ * the wallet; then one transaction, with the usual recap card.
+ */
+export async function switchEMode(p: { chainId: number; pool: Address; user: Address }, categoryId: number, onStep: Progress): Promise<Hash> {
   onStep(categoryId === 0 ? 'Sortie de l’eMode (transaction)…' : 'Activation de l’eMode (transaction)…')
   const { request } = await simulateContract(wagmiConfig, {
     chainId: p.chainId,
@@ -193,7 +197,10 @@ async function setEMode(p: OpenPlan, categoryId: number, onStep: Progress) {
   const hash = await walletWriteContract(request)
   const receipt = await waitForTransactionReceipt(wagmiConfig, { chainId: p.chainId, hash })
   if (receipt.status !== 'success') throw new Error('Le changement d’eMode a échoué')
+  return hash
 }
+
+const setEMode = (p: OpenPlan, categoryId: number, onStep: Progress) => switchEMode(p, categoryId, onStep)
 
 /** How the executor gets its allowance without a batch: a signature (an account without code) or transactions. */
 export type SendOptions = { /** false: an account with code (a Safe), which cannot sign the protocol's messages */ sign?: boolean }

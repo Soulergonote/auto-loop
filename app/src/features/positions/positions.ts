@@ -14,6 +14,8 @@ export type Holding = {
   /** oracle base units */
   suppliedBase: bigint
   borrowedBase: bigint
+  /** the account uses this supply as collateral (Aave user configuration); unknown: counted as collateral */
+  asCollateral?: boolean
 }
 
 export type CampaignOnPosition = {
