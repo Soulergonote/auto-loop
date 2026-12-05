@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { concat, getAddress, keccak256, slice, toHex } from 'viem'
 import { CREATE2_PROXY, CREATE2_SALT, create2Address, create2Calldata } from './create2'
-import { deployDataV2, sharedExecutorAddress, sharedMorphoExecutorAddress, sharedV4ExecutorAddress } from './deploy'
-import { MARKETS, MORPHO_NETWORKS, V4_NETWORKS, getMarket, getMorphoNet, getV4Net } from '../config'
+import { deployDataV2, sharedExecutorAddress, sharedExecutorAddresses, sharedMorphoExecutorAddress, sharedV4ExecutorAddress } from './deploy'
+import { GSM_ADAPTER, MARKETS, MORPHO_NETWORKS, V4_NETWORKS, getMarket, getMorphoNet, getV4Net } from '../config'
 
 describe('shared executor address', () => {
   it('follows the CREATE2 formula of the deterministic proxy', () => {
@@ -25,8 +25,9 @@ describe('shared addresses offered for deployment', () => {
     const v2 = Object.fromEntries(MARKETS.filter((m) => !m.soon).map((m) => [m.id, sharedExecutorAddress(getMarket(m.id))]))
     const morpho = Object.fromEntries(MORPHO_NETWORKS.map((n) => [n.id, sharedMorphoExecutorAddress(getMorphoNet(n.id))]))
     const v4 = Object.fromEntries(V4_NETWORKS.map((n) => [n.id, sharedV4ExecutorAddress(getV4Net(n.id))]))
-    expect({ v2, morpho, v4 }).toMatchInlineSnapshot(`
+    expect({ gsmAdapter: GSM_ADAPTER, v2, morpho, v4 }).toMatchInlineSnapshot(`
       {
+        "gsmAdapter": "0x580643fe277F24F6676FEE87cC9337Ae1219BEAd",
         "morpho": {
           "morpho-arbitrum": "0x30C37F7Cf81e1e99A17869CBF1F18755627Fb696",
           "morpho-arc": "0xFF899Ca9953868a6cB586692C5E1A6feE45EEf27",
@@ -41,21 +42,21 @@ describe('shared addresses offered for deployment', () => {
           "morpho-unichain": "0xecd06dcfd33e9F020303b643506eA0b4af690166",
         },
         "v2": {
-          "arbitrum": "0xF79511b1AC17AD2a08dc97b1f0Ed23D73749B7Ad",
+          "arbitrum": "0x838af6C55e3EEDD02B8e7244e8869378eeAC33E1",
           "avalanche": "0xFF21774d8C42B827B77FCb84d130bBec31F87d91",
           "base": "0x3A8544517A464561Ed97278Cb08EBEa07C3A548E",
           "bnb": "0x88Fce2fBDa14B17275817E10A5A24555f0077027",
-          "ethereum": "0xF9CcDc07611a0Ce0db1A6C55C2a0e1Cc59438184",
-          "ethereum-prime": "0x3a0c93d51e4ca6D3Db89498559817803c5d8F5a1",
+          "ethereum": "0xFb26c73D03495e5225F286c22443D3d3b4f69361",
+          "ethereum-prime": "0x305B57A979ab2E06feAaF4AC6FCdF1D31CA36798",
           "gnosis": "0xa7205C1C004270145444E551e704Bb54FbF7cF9c",
           "linea": "0x9DfE1d10a3710de72F3aAA7b3cfd4817373693Cf",
           "megaeth": "0xEdD7a7163EE5711db709Eceb2DCD70FFfff4b237",
-          "monad": "0x254130065Ca546887E496598366cb07c43fCfD03",
+          "monad": "0x059C02c7832065AcE104463E712EF69fEeBaeB1A",
           "optimism": "0x9C8A3b5b5a98FAc1532D12dbB4E2c7Ec1420B619",
-          "plasma": "0x55D8604538f3f8D5BFFA966b4c151ABDB54ec0a7",
+          "plasma": "0xB3A3DacB42391954eb85a9e721A00357Dbbc60ca",
           "polygon": "0x1729E3888D72356eFbC2a9684774927016dBa9a2",
           "sonic": "0x0cdB543Ed7c3A699a2C2Ee2BFbD897932121d09D",
-          "spark-ethereum": "0x1a1936c24b9F82dD338bb141E2651d56394c50a2",
+          "spark-ethereum": "0xE957f30A3050f042a0ee3b8D0829203e9c564AB9",
         },
         "v4": {
           "v4-arc": "0x23E2b268B758bd5cB390489383eF6b7BFa20fD2C",
@@ -66,5 +67,18 @@ describe('shared addresses offered for deployment', () => {
         },
       }
     `)
+  })
+})
+
+describe('shared V2 executors deployed before the GSM adapter', () => {
+  it('are still found at their address (same code, one router less)', () => {
+    // deployed on Plasma 2026-11-14 and Monad 2026-11-20, before the GSM adapter
+    expect(sharedExecutorAddresses(getMarket('plasma'))).toContain('0x55D8604538f3f8D5BFFA966b4c151ABDB54ec0a7')
+    expect(sharedExecutorAddresses(getMarket('monad'))).toContain('0x254130065Ca546887E496598366cb07c43fCfD03')
+    expect(sharedExecutorAddress(getMarket('plasma'))).not.toBe('0x55D8604538f3f8D5BFFA966b4c151ABDB54ec0a7')
+  })
+
+  it('leave the chains without a GSM where they were', () => {
+    expect(sharedExecutorAddress(getMarket('base'))).toBe('0x3A8544517A464561Ed97278Cb08EBEa07C3A548E')
   })
 })

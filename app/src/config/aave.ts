@@ -65,6 +65,8 @@ export type Market = MarketDef & {
   executorPendle?: boolean
   /** the executor can change the debt asset (`swapDebt`), known once its code is checked */
   executorDebtSwap?: boolean
+  /** the executor whitelists the GSM adapter (GHO at 1:1 through Aave's GHO Stability Module), once checked */
+  executorGsm?: boolean
 }
 
 export function getMarket(id: string, local: Record<string, Address> = {}): Market {

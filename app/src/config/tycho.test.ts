@@ -12,10 +12,11 @@ describe('Tycho', () => {
 
   it('keeps finding the shared contracts deployed before it', () => {
     const at = (id: string) => sharedExecutorAddresses(MARKETS.find((m) => m.id === id)! as Market)
-    // Arbitrum's shared V2 (deployed before Tycho): now the fallback address
-    expect(at('arbitrum')).toHaveLength(2)
-    expect(at('arbitrum')[1]).toBe('0x3b7dc135922a9669ac69a221Cd641954CeD66774')
-    // no Tycho on Plasma: a single address, the deployed one
-    expect(at('plasma')).toEqual(['0x55D8604538f3f8D5BFFA966b4c151ABDB54ec0a7'])
+    // Arbitrum's shared V2 (deployed before Tycho): the last fallback, after the list without the GSM adapter
+    expect(at('arbitrum')).toHaveLength(3)
+    expect(at('arbitrum')[2]).toBe('0x3b7dc135922a9669ac69a221Cd641954CeD66774')
+    // no Tycho on Plasma: the current address (with the GSM adapter), then the deployed one
+    expect(at('plasma')).toHaveLength(2)
+    expect(at('plasma')[1]).toBe('0x55D8604538f3f8D5BFFA966b4c151ABDB54ec0a7')
   })
 })

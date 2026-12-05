@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useAccount, useSwitchChain } from 'wagmi'
 import { getAddress, isAddress, type Address } from 'viem'
-import { executorRouters, MORPHO_BLUE, type Market } from '../../../config'
+import { MORPHO_BLUE, v2Routers, type Market } from '../../../config'
 import { deployExecutor, verifyExecutor } from '../../../chain/deploy'
 import { fmtAddress } from '../../../ui/format'
 import { Fold, Notice } from '../../../ui/primitives'
@@ -16,6 +16,8 @@ function errText(e: unknown) {
  * With `upgrade`, the market runs a v1 executor: it keeps working, the banner offers the v2 (closes without premium).
  * With `upgrade="pendle"`, a v2 executor deployed before PT loops: the banner offers one with Pendle's router.
  * With `upgrade="debt"`, a v2 executor deployed before `swapDebt`: the banner offers the current one.
+ * With `upgrade="gsm"`, a v2 executor without the GSM adapter on a chain with a GHO Stability Module: the banner offers
+ * the current one (and deploys the adapter first when nobody did).
  */
 export function DeployPanel({
   market,
@@ -25,13 +27,13 @@ export function DeployPanel({
 }: {
   market: Market
   onReady: (a: Address) => void
-  upgrade?: boolean | 'pendle' | 'debt'
+  upgrade?: boolean | 'pendle' | 'debt' | 'gsm'
   /** the network's shared v2 executor, already deployed and checked: offered instead of a deployment */
   shared?: Address
 }) {
   const { isConnected, chainId } = useAccount()
   const { switchChain } = useSwitchChain()
-  const routers = executorRouters(market.chain.id)
+  const routers = v2Routers(market.chain.id)
   const [step, setStep] = useState<string>()
   const [error, setError] = useState<string>()
   const [pasted, setPasted] = useState('')
@@ -58,6 +60,7 @@ export function DeployPanel({
       if (upgrade && v.version !== 2) throw new Error('ce contrat est une v1')
       if (upgrade === 'pendle' && !v.pendle) throw new Error('ce contrat n’autorise pas le routeur Pendle')
       if (upgrade === 'debt' && !v.debtSwap) throw new Error('ce contrat ne change pas de dette')
+      if (upgrade === 'gsm' && !v.gsm) throw new Error('ce contrat n’autorise pas l’adaptateur GSM')
       return a
     })
 
@@ -69,11 +72,13 @@ export function DeployPanel({
       {upgrade && (
         <Notice>
           <span>
-            {upgrade === 'debt'
-              ? `Le contrat Auto-loop de ${market.label} date d’avant le changement de dette : il reste utilisable pour tout le reste. Le contrat actuel change l’actif de la dette sans fermer la position ; une transaction le déploie, une fois pour tous les utilisateurs, à l’adresse commune.`
-              : upgrade === 'pendle'
-                ? `Le contrat Auto-loop de ${market.label} n’autorise pas le routeur Pendle : il reste utilisable pour les autres paires. Une transaction déploie un contrat qui gère aussi les PT.`
-                : `Contrat Auto-loop v1 sur ${market.label} : il reste utilisable. La v2 corrige un défaut de la v1 (des aTokens envoyés au contrat peuvent bloquer les fermetures)${market.chain.id in MORPHO_BLUE ? ' et ferme les positions sans prime de flash loan quand Morpho a la liquidité' : ''}${shared ? ' ; le contrat v2 commun de ce réseau est déjà déployé, la position reste sur le compte Aave' : ' ; une transaction la déploie, une fois pour tous les utilisateurs'}.`}
+            {upgrade === 'gsm'
+              ? `Le contrat Auto-loop de ${market.label} n’autorise pas la GSM d’Aave : il reste utilisable, mais le GHO n’y passe que par les agrégateurs. Le contrat actuel échange aussi le GHO à 1:1 (frais fixes de la GSM, sans impact de prix) ; deux transactions le déploient, une fois pour tous les utilisateurs : l’adaptateur GSM, puis le contrat.`
+              : upgrade === 'debt'
+                ? `Le contrat Auto-loop de ${market.label} date d’avant le changement de dette : il reste utilisable pour tout le reste. Le contrat actuel change l’actif de la dette sans fermer la position ; une transaction le déploie, une fois pour tous les utilisateurs, à l’adresse commune.`
+                : upgrade === 'pendle'
+                  ? `Le contrat Auto-loop de ${market.label} n’autorise pas le routeur Pendle : il reste utilisable pour les autres paires. Une transaction déploie un contrat qui gère aussi les PT.`
+                  : `Contrat Auto-loop v1 sur ${market.label} : il reste utilisable. La v2 corrige un défaut de la v1 (des aTokens envoyés au contrat peuvent bloquer les fermetures)${market.chain.id in MORPHO_BLUE ? ' et ferme les positions sans prime de flash loan quand Morpho a la liquidité' : ''}${shared ? ' ; le contrat v2 commun de ce réseau est déjà déployé, la position reste sur le compte Aave' : ' ; une transaction la déploie, une fois pour tous les utilisateurs'}.`}
           </span>
           {shared ? (
             <button className="btn" onClick={() => onReady(shared)}>
@@ -85,7 +90,8 @@ export function DeployPanel({
             </button>
           ) : (
             <button className="btn" disabled={busy} onClick={deploy}>
-              {step ?? `Déployer le contrat${upgrade === 'pendle' ? ' avec Pendle' : upgrade === 'debt' ? ' actuel' : ' v2'} sur ${market.label}`}
+              {step ??
+                `Déployer le contrat${upgrade === 'pendle' ? ' avec Pendle' : upgrade === 'debt' ? ' actuel' : upgrade === 'gsm' ? ' avec la GSM' : ' v2'} sur ${market.label}`}
             </button>
           )}
         </Notice>

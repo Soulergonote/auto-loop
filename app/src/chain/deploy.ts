@@ -6,7 +6,13 @@ import { rememberName } from '../services/recap/names'
 import { useQuery } from '@tanstack/react-query'
 import { wagmiConfig } from './wagmi'
 import { executorAbi, executorAbiV1, morphoExecutorAbi, v4ExecutorAbi } from './abi'
-import { EXECUTOR_BYTECODE_AAVE_V4, EXECUTOR_BYTECODE_MORPHO, EXECUTOR_BYTECODE_V1, EXECUTOR_BYTECODE_V2 } from '../generated/executorBytecode'
+import {
+  EXECUTOR_BYTECODE_AAVE_V4,
+  EXECUTOR_BYTECODE_MORPHO,
+  EXECUTOR_BYTECODE_V1,
+  EXECUTOR_BYTECODE_V2,
+  GSM_ADAPTER_BYTECODE,
+} from '../generated/executorBytecode'
 import { EXECUTOR_BYTECODE_MORPHO_0, EXECUTOR_BYTECODE_MORPHO_1, EXECUTOR_BYTECODE_V2_0, EXECUTOR_BYTECODE_V2_1 } from '../generated/executorBytecodeLegacy'
 import {
   AGGREGATORS,
@@ -14,9 +20,11 @@ import {
   SHARED_BEFORE,
   executorLenders,
   executorRouters,
+  gsmsOn,
   marketPlace,
-  type AggregatorId,
+  v2Routers,
   type Market,
+  type RouterChange,
   type MorphoNet,
   type V4Net,
 } from '../config'
@@ -81,13 +89,14 @@ function useShared<N extends Declared>(
 
 export type ExecutorVersion = 1 | 2
 /**
- * What the code check found: the contract version, whether Pendle's router is whitelisted (PT loops), and whether
- * the contract can change the debt asset (`swapDebt`, v2 deployed from 2026-11-13).
+ * What the code check found: the contract version, whether Pendle's router is whitelisted (PT loops), whether the
+ * contract can change the debt asset (`swapDebt`, v2 deployed from 2026-11-13), and whether it whitelists the GSM
+ * adapter (GHO at 1:1 through the GHO Stability Module, v2 deployed from 2026-12-05 on a chain with a GSM).
  */
-export type ExecutorCheck = { version: ExecutorVersion; pendle: boolean; debtSwap: boolean }
+export type ExecutorCheck = { version: ExecutorVersion; pendle: boolean; debtSwap: boolean; gsm: boolean }
 
-export function deployDataV2(market: Market, without: AggregatorId[] = []) {
-  const routers = executorRouters(market.chain.id, without).map((r) => r.router)
+export function deployDataV2(market: Market, without: RouterChange[] = []) {
+  const routers = v2Routers(market.chain.id, without).map((r) => r.router)
   return encodeDeployData({ abi: executorAbi, bytecode: EXECUTOR_BYTECODE_V2, args: [market.pool, routers, executorLenders(market.chain.id)] })
 }
 
@@ -138,9 +147,11 @@ export async function verifyExecutor(market: Market, address: Address): Promise<
   if (!version) throw new Error('le code de ce contrat n’est pas celui d’Auto-loop pour ce marché')
   const abi = version === 2 ? executorAbi : executorAbiV1
   let pendle = false
-  for (const r of executorRouters(market.chain.id)) {
+  let gsm = false
+  for (const r of v2Routers(market.chain.id)) {
     const ok = await client.readContract({ address, abi, functionName: 'isRouterAllowed', args: [r.router] })
     if (r.id === 'pendle') pendle = ok && version === 2
+    else if (r.id === 'gsm') gsm = ok && version === 2
     else if (!ok && !AGGREGATORS[r.id].optional) throw new Error(`le routeur ${r.label} n’est pas autorisé dans ce contrat`)
   }
   if (version === 2)
@@ -149,7 +160,7 @@ export async function verifyExecutor(market: Market, address: Address): Promise<
       if (kind !== l.kind) throw new Error('le prêteur Morpho n’est pas enregistré dans ce contrat')
     }
   rememberName(market.chain.id, address, { label: `contrat Auto-loop ${version === 2 ? 'V2' : 'v1'} · ${marketPlace(market)}`, ours: true })
-  return { version, pendle, debtSwap }
+  return { version, pendle, debtSwap, gsm }
 }
 
 export const useExecutorCheck = (market: Market) => useCheck('executor-check', market, verifyExecutor)
@@ -158,7 +169,7 @@ export const useExecutorCheck = (market: Market) => useCheck('executor-check', m
 export const sharedExecutorAddress = (market: Market) => create2Address(deployDataV2(market))
 
 /** Current shared address, then those of the earlier router lists (same code), without duplicates. */
-const sharedAddresses = (initCode: (without: AggregatorId[]) => Hex): Address[] => [...new Set([[], ...SHARED_BEFORE].map((w) => create2Address(initCode(w))))]
+const sharedAddresses = (initCode: (without: RouterChange[]) => Hex): Address[] => [...new Set([[], ...SHARED_BEFORE].map((w) => create2Address(initCode(w))))]
 
 /** every address the market's shared v2 executor may sit at */
 export const sharedExecutorAddresses = (market: Market) => sharedAddresses((w) => deployDataV2(market, w))
@@ -196,8 +207,21 @@ async function deployShared(chainId: number, contract: string, initCode: Hex, on
   return getAddress(receipt.contractAddress)
 }
 
+/**
+ * The GSM adapter (GsmSwapAdapter) of a chain with a GHO Stability Module: deployed once, at the same address on every
+ * chain, before the V2 executor that whitelists it (a router must have code). Its code is checked like an executor's.
+ */
+export async function deployGsmAdapter(chainId: number, onStep: (s: string) => void): Promise<Address> {
+  const address = await deployShared(chainId, 'Auto-loop adaptateur GSM', GSM_ADAPTER_BYTECODE, onStep)
+  const client = getPublicClient(wagmiConfig, { chainId })
+  const [code, expected] = await Promise.all([client?.getCode({ address }), client?.call({ data: GSM_ADAPTER_BYTECODE }).catch(() => undefined)])
+  if (!code || code.toLowerCase() !== expected?.data?.toLowerCase()) throw new Error('le code à l’adresse de l’adaptateur GSM n’est pas le bon')
+  return address
+}
+
 /** Deploys the market's shared (v2) executor from the connected wallet, waits for it, then verifies it on chain. */
 export async function deployExecutor(market: Market, onStep: (s: string) => void): Promise<Address> {
+  if (gsmsOn(market.chain.id).length) await deployGsmAdapter(market.chain.id, onStep)
   const address = await deployShared(market.chain.id, `Auto-loop V2 (${market.label})`, deployDataV2(market), onStep)
   onStep('Vérification du contrat déployé…')
   if ((await verifyExecutor(market, address)).version !== 2) throw new Error('le contrat déployé n’est pas la v2')
@@ -211,7 +235,7 @@ export async function deployExecutor(market: Market, onStep: (s: string) => void
 /** Aave pools of the chain a Morpho position can be refinanced from or to (fixed in the contract at deployment). */
 export const morphoAavePools = (chainId: number): Address[] => [...new Set(MARKETS.filter((m) => m.chain.id === chainId && !m.soon).map((m) => m.pool))]
 
-const morphoArgs = (net: MorphoNet, without: AggregatorId[] = []) =>
+const morphoArgs = (net: MorphoNet, without: RouterChange[] = []) =>
   [net.morpho, executorRouters(net.chain.id, without).map((r) => r.router), morphoAavePools(net.chain.id)] as const
 
 /** The Morpho executor as deployed before `refinance` (no Aave pools): still recognised for everything else. */
@@ -241,7 +265,7 @@ export async function verifyMorphoExecutor(net: MorphoNet, address: Address): Pr
 
 export const useMorphoExecutorCheck = (net: MorphoNet) => useCheck('morpho-executor-check', net, verifyMorphoExecutor)
 
-const morphoInitCode = (net: MorphoNet, without: AggregatorId[] = []) =>
+const morphoInitCode = (net: MorphoNet, without: RouterChange[] = []) =>
   encodeDeployData({ abi: morphoExecutorAbi, bytecode: EXECUTOR_BYTECODE_MORPHO, args: morphoArgs(net, without) })
 
 /** The Morpho executor with refinance as deployed before the internal audit R1 fix (2026-11-25): still fully usable. */
@@ -268,9 +292,9 @@ export async function deployMorphoExecutor(net: MorphoNet, onStep: (s: string) =
 // LeverageExecutorV4 (one per set of Aave v4 position managers, for every spoke they serve)
 // ---------------------------------------------------------------------------------------------------------------------
 
-const v4Args = (net: V4Net, without: AggregatorId[] = []) =>
+const v4Args = (net: V4Net, without: RouterChange[] = []) =>
   [net.morpho, net.giver, net.taker, executorRouters(net.chain.id, without).map((r) => r.router), morphoAavePools(net.chain.id)] as const
-export const v4InitCode = (net: V4Net, without: AggregatorId[] = []) =>
+export const v4InitCode = (net: V4Net, without: RouterChange[] = []) =>
   encodeDeployData({ abi: v4ExecutorAbi, bytecode: EXECUTOR_BYTECODE_AAVE_V4, args: v4Args(net, without) })
 
 /**

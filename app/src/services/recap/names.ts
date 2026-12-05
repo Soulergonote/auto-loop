@@ -4,7 +4,7 @@
  * stays unnamed and the recap warns about it. Tokens are read on chain once (symbol, decimals) and kept.
  */
 import { getAddress, type Address } from 'viem'
-import { AAVE_V4_CHAINS, MARKETS, MERKL_DISTRIBUTOR, MORPHO_BLUE, V4_NETWORKS, executorRouters, marketPlace } from '../../config'
+import { AAVE_V4_CHAINS, MARKETS, MERKL_DISTRIBUTOR, MORPHO_BLUE, V4_NETWORKS, gsmsOn, marketPlace, v2Routers } from '../../config'
 import { CREATE2_PROXY } from '../../chain/create2'
 
 export type Token = { symbol: string; decimals: number }
@@ -57,7 +57,8 @@ function staticNames(chainId: number): Map<string, Name> {
       put(n.giver, `Aave v4 · Giver (${n.label})`)
       put(n.taker, `Aave v4 · Taker (${n.label})`)
     }
-  for (const r of executorRouters(chainId)) put(r.router, `routeur ${r.label}`)
+  for (const r of v2Routers(chainId)) put(r.router, `routeur ${r.label}`)
+  for (const x of gsmsOn(chainId)) put(x.gsm, `${x.label} (GHO Stability Module d’Aave)`)
   put(CREATE2_PROXY, 'fabrique CREATE2 (déploiement déterministe)')
   put(MERKL_DISTRIBUTOR, 'distributeur Merkl')
   byChain.set(chainId, m)
