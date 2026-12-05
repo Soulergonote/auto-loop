@@ -144,8 +144,33 @@ jobs:
             app/*.log
           retention-days: 14
 
+  # the GHO Stability Modules the app routes GHO through (GsmSwapAdapter): each still swaps both ways at 300 k$, and
+  # on Plasma the owner's GHO debt (while there is one) still moves to USDT0 through the V2 executor
+  gsm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+      - uses: actions/cache@v6
+        with:
+          path: contracts/lib
+          key: contracts-lib-${{ hashFiles('contracts/script/setup.sh') }}
+      - run: bash script/setup.sh
+      - run: forge test --match-contract GsmForkTest -vv
+        env:
+          PLASMA_RPC_URL: https://rpc.plasma.to
+          ETH_RPC_URL: https://ethereum-rpc.publicnode.com
+          ARBITRUM_RPC_URL: https://arbitrum-one-rpc.publicnode.com
+          MONAD_RPC_URL: https://rpc.monad.xyz
+
   report:
-    needs: [api, fork]
+    needs: [api, fork, gsm]
     if: always() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     permissions:
@@ -155,13 +180,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          FAILED: ${{ needs.api.result != 'success' || needs.fork.result != 'success' }}
+          FAILED: ${{ needs.api.result != 'success' || needs.fork.result != 'success' || needs.gsm.result != 'success' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           TITLE="Test hebdomadaire sur fork en échec"
           OPEN=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number // empty')
           if [ "$FAILED" = true ]; then
-            BODY="Le test hebdomadaire a échoué (API : ${{ needs.api.result }}, forks : ${{ needs.fork.result }}). Détails et captures : $RUN"
+            BODY="Le test hebdomadaire a échoué (API : ${{ needs.api.result }}, forks : ${{ needs.fork.result }}, GSM : ${{ needs.gsm.result }}). Détails et captures : $RUN"
             if [ -n "$OPEN" ]; then gh issue comment "$OPEN" --body "$BODY"; else gh issue create --title "$TITLE" --body "$BODY"; fi
           elif [ -n "$OPEN" ]; then
             gh issue close "$OPEN" --comment "Le test hebdomadaire repasse : $RUN"

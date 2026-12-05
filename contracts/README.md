@@ -26,6 +26,7 @@ Deux versions cohabitent : `LeverageExecutorV2` (v2, voir [la section v2](#v2--l
 | `src/LeverageExecutorMorpho.sol`, `src/interfaces/IMorpho.sol` | Boucles sur Morpho Blue (ouvrir, fermer, changer de marché), autorisation Morpho le temps d'une transaction. |
 | `test/morpho/*` | 35 tests sur le **vrai Morpho Blue v1.0.0** (bytecode du tag compilé, `MorphoBlueBytecode.sol`), oracle et IRM factices. |
 | `src/LeverageExecutorV4.sol`, `src/interfaces/IAaveV4.sol` | Boucles sur Aave v4 (ouvrir, fermer, changer de collatéral ou de dette, refinancer vers ou depuis un autre spoke, Aave v3 ou Morpho) à travers les gestionnaires de position Giver et Taker d'Aave, flash loan Morpho. |
+| `src/GsmSwapAdapter.sol`, `src/interfaces/IGsm.sol` | Adaptateur vers les GHO Stability Modules d'Aave (stablecoin ↔ GHO à 1:1 moins des frais fixes, sans impact de prix), appelé comme un routeur par la v2. Sans état, sans propriétaire, sans argument de constructeur : même adresse CREATE2 sur tous les réseaux. Voir « GSM » plus bas. |
 | `test/v4/*` | 47 tests locaux : spoke et gestionnaires factices qui reprennent les règles d'Aave v4 (`V4Mocks.sol`, socle commun `V4Base.sol`) ; `V4Reshape.t.sol` (changements de collatéral, de dette, refinancement entre spokes) et `V4Refinance.t.sol` (vers et depuis un vrai pool Aave v3 et le vrai Morpho Blue). |
 | `test/fork/EthereumForkV4.t.sol` | Aave v4 sur fork d'Ethereum : vrais spokes Main, Lido et Bluechip (hub Sentora), vrais gestionnaires, vrai Morpho. Ignorés sans `ETH_RPC_URL`. |
 | `test/fork/EthereumForkMorpho.t.sol` | Morpho sur fork d'Ethereum avec de vrais marchés PT (reUSD, USD3), routeur Pendle. Ignorés sans `ETH_RPC_URL`. |
@@ -273,3 +274,23 @@ ETH_RPC_URL=https://ethereum-rpc.publicnode.com forge test --match-contract Ethe
 - Le refinancement déplace toute la position (collatéral et dette d'une paire), pas une partie ; il ne passe pas d'un hub Sentora à un spoke Aave (autres gestionnaires).
 - Trois spokes d'Ethereum (hub Sentora) ont leur propre Giver et Taker : un second déploiement.
 - Sur un fork de mainnet, ne pas signer avec la clé `makeAddrAndKey("user")` : cette adresse porte une délégation EIP-7702 et le Taker vérifie alors la signature par ERC-1271.
+
+## GSM : `GsmSwapAdapter` (05/12/2026)
+
+Le GHO s'échange contre le stablecoin d'une **GHO Stability Module** d'Aave à 1:1 moins des frais fixes (0 à 0,25 % selon le sens et le réseau), dans la limite de ses plafonds. Sur Plasma, c'est la seule sortie du GHO quand sa liquidité DEX a disparu. Les GSM publiques (carnet d'adresses Aave, lues le 05/12/2026) : Plasma (USDT0), Ethereum (USDC, USDT), Arbitrum (USDC), Monad (USDC) ; leur actif est un wrapper ERC-4626 (static aToken), d'où l'adaptateur :
+
+- `sellToGsm(gsm, amountIn, minGhoOut, receiver)` : stablecoin → dépôt dans le wrapper → `GSM.sellAsset` → GHO au destinataire ;
+- `buyFromGsm(gsm, ghoIn, minAssetOut, receiver)` : GHO → `GSM.buyAsset` → retrait du wrapper → stablecoin au destinataire ;
+- `amountIn = type(uint256).max` : tout ce que l'appelant a approuvé (plafonné à son solde), pour une étape qui suit un agrégateur.
+
+La v2 ne peut pas le faire seule : un routeur ne peut pas être un des tokens de l'opération (`InvalidRouter`) et le wrapper en est un. Elle n'est pas modifiée : l'adaptateur entre dans sa liste de routeurs sur les réseaux à GSM, ce qui déplace son adresse commune (les anciennes restent reconnues). Le contrat Morpho et la V4 ne l'autorisent pas.
+
+Sécurité : il ne tire que depuis `msg.sender`, exactement le montant demandé ; remet ses approbations à 0 ; renvoie ce qu'il n'a pas utilisé à l'appelant ; refuse un destinataire nul ou lui-même ; `nonReentrant`. La GSM est désignée par l'appelant : une mauvaise ne peut nuire qu'à son propre swap, que `minOut` borne (et la v2 vérifie à nouveau la sortie par différence de solde).
+
+Tests : `test/gsm/GsmSwapAdapter.t.sol` (unitaires, GSM et wrapper simulés, fuzz) ; `test/fork/GsmFork.t.sol` (les 5 GSM dans les deux sens à 300 k$, capacité dépassée, et `swapDebt` GHO → USDT0 de la position Plasma réelle) :
+
+```bash
+PLASMA_RPC_URL=https://rpc.plasma.to ETH_RPC_URL=https://ethereum-rpc.publicnode.com \
+ARBITRUM_RPC_URL=https://arbitrum-one-rpc.publicnode.com MONAD_RPC_URL=https://rpc.monad.xyz \
+forge test --match-contract GsmForkTest -vv
+```
