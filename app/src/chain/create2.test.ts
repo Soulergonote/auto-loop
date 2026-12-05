@@ -27,7 +27,7 @@ describe('shared addresses offered for deployment', () => {
     const v4 = Object.fromEntries(V4_NETWORKS.map((n) => [n.id, sharedV4ExecutorAddress(getV4Net(n.id))]))
     expect({ gsmAdapter: GSM_ADAPTER, v2, morpho, v4 }).toMatchInlineSnapshot(`
       {
-        "gsmAdapter": "0x580643fe277F24F6676FEE87cC9337Ae1219BEAd",
+        "gsmAdapter": "0x0be0f2458BDE1A04281548D0038178d60D3c2F66",
         "morpho": {
           "morpho-arbitrum": "0x30C37F7Cf81e1e99A17869CBF1F18755627Fb696",
           "morpho-arc": "0xFF899Ca9953868a6cB586692C5E1A6feE45EEf27",
@@ -42,21 +42,21 @@ describe('shared addresses offered for deployment', () => {
           "morpho-unichain": "0xecd06dcfd33e9F020303b643506eA0b4af690166",
         },
         "v2": {
-          "arbitrum": "0x838af6C55e3EEDD02B8e7244e8869378eeAC33E1",
+          "arbitrum": "0x01AC27A578F2565479E0d2EdF359859B5C6cB8F5",
           "avalanche": "0xFF21774d8C42B827B77FCb84d130bBec31F87d91",
           "base": "0x3A8544517A464561Ed97278Cb08EBEa07C3A548E",
           "bnb": "0x88Fce2fBDa14B17275817E10A5A24555f0077027",
-          "ethereum": "0xFb26c73D03495e5225F286c22443D3d3b4f69361",
-          "ethereum-prime": "0x305B57A979ab2E06feAaF4AC6FCdF1D31CA36798",
+          "ethereum": "0xDbeE98990822aE7Ae62a2EC1815Ef0758f0E95db",
+          "ethereum-prime": "0xdf0F8c5B488e644aA0942054eEb85ba1cbe9d681",
           "gnosis": "0xa7205C1C004270145444E551e704Bb54FbF7cF9c",
           "linea": "0x9DfE1d10a3710de72F3aAA7b3cfd4817373693Cf",
           "megaeth": "0xEdD7a7163EE5711db709Eceb2DCD70FFfff4b237",
-          "monad": "0x059C02c7832065AcE104463E712EF69fEeBaeB1A",
+          "monad": "0x09d5AAaF480C06dA2425d4fe66b760bD184DB071",
           "optimism": "0x9C8A3b5b5a98FAc1532D12dbB4E2c7Ec1420B619",
-          "plasma": "0xB3A3DacB42391954eb85a9e721A00357Dbbc60ca",
+          "plasma": "0x25F850e48A97d7F30133394E930Cb345870252E4",
           "polygon": "0x1729E3888D72356eFbC2a9684774927016dBa9a2",
           "sonic": "0x0cdB543Ed7c3A699a2C2Ee2BFbD897932121d09D",
-          "spark-ethereum": "0xE957f30A3050f042a0ee3b8D0829203e9c564AB9",
+          "spark-ethereum": "0x322a677b83f231BdCD46Ff7cB693fA5E29BD4Eff",
         },
         "v4": {
           "v4-arc": "0x23E2b268B758bd5cB390489383eF6b7BFa20fD2C",

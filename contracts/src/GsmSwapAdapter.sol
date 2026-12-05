@@ -32,6 +32,7 @@ contract GsmSwapAdapter is ReentrancyGuard {
     );
 
     error ZeroAmount();
+    error InvalidReceiver();
     error InsufficientOutput(uint256 received, uint256 minOut);
 
     /// @notice Sells `amountIn` of the GSM wrapper's asset (USDC, USDT0, ...) for GHO, sent to `receiver`.
@@ -42,6 +43,7 @@ contract GsmSwapAdapter is ReentrancyGuard {
         nonReentrant
         returns (uint256 ghoOut)
     {
+        _checkReceiver(receiver);
         IERC4626Minimal vault = IERC4626Minimal(gsm.UNDERLYING_ASSET());
         IERC20 asset = IERC20(vault.asset());
         IERC20 gho = IERC20(gsm.GHO_TOKEN());
@@ -74,6 +76,7 @@ contract GsmSwapAdapter is ReentrancyGuard {
         nonReentrant
         returns (uint256 assetOut)
     {
+        _checkReceiver(receiver);
         IERC4626Minimal vault = IERC4626Minimal(gsm.UNDERLYING_ASSET());
         IERC20 asset = IERC20(vault.asset());
         IERC20 gho = IERC20(gsm.GHO_TOKEN());
@@ -94,6 +97,11 @@ contract GsmSwapAdapter is ReentrancyGuard {
         if (left > 0) gho.safeTransfer(msg.sender, left);
 
         emit GsmSwap(msg.sender, address(gsm), address(gho), address(asset), ghoIn - left, assetOut, receiver);
+    }
+
+    /// @dev the output must leave: kept here, the next caller's leftovers would carry it away
+    function _checkReceiver(address receiver) internal view {
+        if (receiver == address(0) || receiver == address(this)) revert InvalidReceiver();
     }
 
     /// @dev pulls `amount` from the caller; type(uint256).max = its approval to this contract, capped at its balance

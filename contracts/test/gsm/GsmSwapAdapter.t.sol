@@ -102,6 +102,17 @@ contract GsmSwapAdapterTest is Test {
         adapter.sellToGsm(IGsm(address(gsm)), MAX, 0, alice);
     }
 
+    function test_refusesToKeepTheOutput() public {
+        vm.startPrank(alice);
+        usd.approve(address(adapter), 1_000e6);
+        vm.expectRevert(GsmSwapAdapter.InvalidReceiver.selector);
+        adapter.sellToGsm(IGsm(address(gsm)), 1_000e6, 0, address(adapter));
+        gho.approve(address(adapter), 1_000e18);
+        vm.expectRevert(GsmSwapAdapter.InvalidReceiver.selector);
+        adapter.buyFromGsm(IGsm(address(gsm)), 1_000e18, 0, address(0));
+        vm.stopPrank();
+    }
+
     function test_sell_pullsOnlyFromTheCaller() public {
         // alice approved the adapter; bob cannot spend it
         vm.prank(alice);
