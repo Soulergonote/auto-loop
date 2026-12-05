@@ -80,6 +80,7 @@ export const poolAbi = parseAbi([
   'function getReserveData(address asset) view returns (ReserveDataLegacy)',
   'function getUserAccountData(address user) view returns (uint256 totalCollateralBase, uint256 totalDebtBase, uint256 availableBorrowsBase, uint256 currentLiquidationThreshold, uint256 ltv, uint256 healthFactor)',
   'function getUserEMode(address user) view returns (uint256)',
+  'function getUserConfiguration(address user) view returns ((uint256 data))',
   'function FLASHLOAN_PREMIUM_TOTAL() view returns (uint128)',
   'function ADDRESSES_PROVIDER() view returns (address)',
   'function getReservesList() view returns (address[])',

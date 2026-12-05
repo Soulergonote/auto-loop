@@ -77,6 +77,7 @@ export function legacyEModes(data: (LegacyEModeData | undefined)[], reserves: { 
       collateralBitmap,
       borrowableBitmap,
       ltvZeroBitmap: 0n,
+      legacy: true,
     })
   })
   return out

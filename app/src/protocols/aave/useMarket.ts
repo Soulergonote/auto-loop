@@ -289,6 +289,8 @@ export type EModeCategory = {
   collateralBitmap: bigint
   borrowableBitmap: bigint
   ltvZeroBitmap: bigint
+  /** built from a pool before Aave v3.2 (SparkLend): setUserEMode there checks only the debts */
+  legacy?: true
 }
 
 /** Highest category id probed: Ethereum Core gives each PT its own categories (up to 48 in Nov. 2026). */
