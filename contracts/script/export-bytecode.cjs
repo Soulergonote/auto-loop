@@ -30,6 +30,8 @@ const CURRENT = [
   { name: 'EXECUTOR_BYTECODE_MORPHO', source: 'src/LeverageExecutorMorpho.sol', contract: 'LeverageExecutorMorpho' },
   // through the IR pipeline: the legacy one exceeds the 24 KB contract size limit
   { name: 'EXECUTOR_BYTECODE_AAVE_V4', source: 'src/LeverageExecutorV4.sol', contract: 'LeverageExecutorV4', viaIR: true },
+  // a router the executors whitelist on chains with a GHO Stability Module; no constructor argument: one address everywhere
+  { name: 'GSM_ADAPTER_BYTECODE', source: 'src/GsmSwapAdapter.sol', contract: 'GsmSwapAdapter' },
 ]
 
 /** Frozen copies in executorBytecodeLegacy.ts: the commit whose sources produce each one. */
