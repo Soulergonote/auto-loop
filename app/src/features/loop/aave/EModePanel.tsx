@@ -11,7 +11,7 @@ import { emodeOptions, type Allowed, type EModeOption } from '../../../protocols
 import { switchEMode } from '../../../protocols/aave/execute'
 import { isCorrelated } from '../../../domain/pairs'
 import type { Reserves } from '../../../protocols/aave/useMarket'
-import { fmtHf, fmtPct, fmtX } from '../../../ui/format'
+import { fmtPct, fmtX } from '../../../ui/format'
 import { hfTone } from '../../../ui/tone'
 import { Banners, Card, Fold, LoopLayout, Metric, Skel, Summary, TxResult } from '../../../ui/primitives'
 import { useTxAction } from '../shared/useTxAction'
@@ -25,7 +25,15 @@ type Props = {
   onDone: () => void
 }
 
-const name = (o: EModeOption) => (o.id === 0 ? 'sans eMode' : `eMode « ${o.label} »`)
+/** Aave's label, readable: « USDe_PT_USDe_9APR2026__Stablecoins » wraps as words */
+const labelOf = (o: EModeOption) => (o.id === 0 ? 'Sans eMode' : o.label.replace(/_+/g, ' ').trim())
+const short = (o: EModeOption) => (o.id === 0 ? 'sans eMode' : `eMode n° ${o.id}`)
+/** « 91.1 / 93.1 % » */
+const ltvLt = (o: EModeOption) => `${fmtPct(o.ltvBps / 10_000, 1).replace(/\s%$/, '')} / ${fmtPct(o.liquidationThresholdBps / 10_000, 1)}`
+/** below 1 $ (dust left by a repay or a swap): not worth a warning */
+const DUST = 100_000_000n
+/** three decimals: a switch often moves the health factor by a thousandth */
+const hf3 = (x: number) => (Number.isFinite(x) ? x.toFixed(3) : '∞')
 
 /** The tokens a category accepts: the account's own in bold first, the others muted. */
 function Tokens({ list }: { list: Allowed[] }) {
@@ -78,18 +86,18 @@ function OptionRows({
                 <label className="emode-pick">
                   <input type="radio" name="emode" checked={picked === o.id} disabled={!open} onChange={() => onPick(o.id)} />
                   <span>
-                    {o.id === 0 ? 'Sans eMode' : o.label}
+                    {labelOf(o)}
                     {o.id > 0 && <span className="muted small"> · n° {o.id}</span>}
                     {o.current && <span className="muted small"> · actuel</span>}
                     {o.blocks.length > 0 && <span className="small bad-text emode-why">{o.blocks.join(' · ')}</span>}
                   </span>
                 </label>
               </td>
-              <td className="num" data-label="LTV / seuil liq.">
-                {fmtPct(o.ltvBps / 10_000, 1)} / {fmtPct(o.liquidationThresholdBps / 10_000, 1)}
+              <td className="num nowrap" data-label="LTV / seuil liq.">
+                {ltvLt(o)}
               </td>
               <td className={`num ${o.blocks.length ? '' : tone(o.healthFactor)}`} data-label="HF après">
-                {fmtHf(o.healthFactor)}
+                {hf3(o.healthFactor)}
               </td>
               <td className="num" data-label="Levier max">
                 {fmtX(o.maxLeverage)}
@@ -125,6 +133,8 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
   const options = snapshot.data && position.data ? emodeOptions(snapshot.data.emodes, snapshot.data.reserves, position.data) : undefined
   const current = options?.find((o) => o.current)
   const target = options?.find((o) => o.id === choice && !o.current && o.blocks.length === 0)
+  // the summary shows the picked category, else the current one
+  const shown = target ?? current
   const allowed = options?.filter((o) => !o.current && o.blocks.length === 0) ?? []
   const refused = options?.filter((o) => !o.current && o.blocks.length > 0) ?? []
 
@@ -152,7 +162,10 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
   if (snapshot.error) problems.push(`Lecture d’Aave impossible : ${snapshot.error.message.split('\n')[0]}`)
   if (position.error) problems.push(`Lecture de la position impossible : ${position.error.message.split('\n')[0]}`)
   if (check.error) problems.push(`${protocolName(market)} refuse ce changement : ${explainError(check.error)}`)
-  const others = position.data?.holdings.filter((h) => h.reserve.id !== reserves.collateral.id && h.reserve.id !== reserves.debt.id) ?? []
+  const others =
+    position.data?.holdings.filter(
+      (h) => h.reserve.id !== reserves.collateral.id && h.reserve.id !== reserves.debt.id && (h.suppliedBase >= DUST || h.borrowedBase >= DUST),
+    ) ?? []
   if (target && others.length > 0)
     warnings.push(
       `Le compte a aussi ${others.map((h) => h.reserve.token.symbol).join(', ')} sur ce marché : le changement d’eMode s’applique à tout le compte, le health factor affiché est celui du compte.`,
@@ -173,7 +186,7 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
     if (!target) return
     void run(async () => {
       const hash = await switchEMode({ chainId: market.chain.id, pool: market.pool, user: account }, target.id, setBusy)
-      setResult({ ok: true, text: target.id === 0 ? 'Compte sorti de l’eMode.' : `Compte passé en ${name(target)}.`, hash })
+      setResult({ ok: true, text: target.id === 0 ? 'Compte sorti de l’eMode.' : `Compte passé en ${short(target)} (${labelOf(target)}).`, hash })
       setChoice(undefined)
       await queryClient.invalidateQueries({ queryKey: ['position', market.id, account] })
       onDone()
@@ -182,32 +195,29 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
 
   const summary = (
     <Summary
+      // the account's own setting: no Auto-loop contract involved
+      needs="wallet"
       tx={{ busy, result, trail }}
       items={[
         {
           label: 'Health factor après',
-          value: target ? fmtHf(target.healthFactor) : current && fmtHf(current.healthFactor),
+          value: target ? hf3(target.healthFactor) : current && hf3(current.healthFactor),
           hf: target?.healthFactor ?? current?.healthFactor,
-          sub: current && `avant ${fmtHf(current.healthFactor)}`,
+          sub: current && `avant ${hf3(current.healthFactor)}`,
           tone: target ? hfTone(target.healthFactor, correlated) : current && hfTone(current.healthFactor, correlated),
           key: true,
         },
         {
           label: 'eMode',
-          value: target ? (target.id === 0 ? 'Sans eMode' : target.label) : current && (current.id === 0 ? 'Sans eMode' : current.label),
-          sub: current && `actuel : ${current.id === 0 ? 'sans eMode' : current.label}`,
+          value: shown && (shown.id === 0 ? 'aucun' : `n° ${shown.id}`),
+          sub: shown && `${labelOf(shown)}${target && current ? ` · actuel : ${short(current)}` : ''}`,
         },
-        {
-          label: 'LTV / seuil liq.',
-          value:
-            (target ?? current) && `${fmtPct((target ?? current)!.ltvBps / 10_000, 1)} / ${fmtPct((target ?? current)!.liquidationThresholdBps / 10_000, 1)}`,
-          sub: reserves.collateral.token.symbol,
-        },
-        { label: 'Levier max', value: (target ?? current) && fmtX((target ?? current)!.maxLeverage), sub: 'nouvelles boucles' },
+        { label: 'LTV / seuil liq.', value: shown && ltvLt(shown), sub: reserves.collateral.token.symbol },
+        { label: 'Levier max', value: shown && fmtX(shown.maxLeverage), sub: 'nouvelles boucles' },
       ]}
       action={
         <button className="btn primary" disabled={!target || !check.data || !!busy} onClick={onSwitch} title={reason}>
-          {busy ?? (target ? (target.id === 0 ? 'Sortir de l’eMode' : `Passer en eMode « ${target.label} »`) : 'Changer d’eMode')}
+          {busy ?? (target ? (target.id === 0 ? 'Sortir de l’eMode' : `Passer en eMode n° ${target.id}`) : 'Changer d’eMode')}
         </button>
       }
       reason={busy ? undefined : reason}
@@ -221,12 +231,16 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
       {head}
       <Card title="Changer d’eMode">
         <div className="metrics">
-          <Metric label="eMode actuel" value={current ? (current.id === 0 ? 'Sans eMode' : current.label) : undefined} />
+          <Metric
+            label="eMode actuel"
+            value={current && (current.id === 0 ? 'aucun' : `n° ${current.id}`)}
+            sub={current && current.id > 0 && labelOf(current)}
+          />
           <Metric
             label="Health factor"
-            value={current && fmtHf(current.healthFactor)}
+            value={current && hf3(current.healthFactor)}
             tone={current && hfTone(current.healthFactor, correlated)}
-            sub={current && `LTV ${fmtPct(current.ltvBps / 10_000, 1)} · seuil ${fmtPct(current.liquidationThresholdBps / 10_000, 1)}`}
+            sub={current && `LTV / seuil ${ltvLt(current)}`}
           />
           <Metric label="Changements possibles" value={options ? String(allowed.length) : undefined} sub={options && `${refused.length} refusés par Aave`} />
         </div>
@@ -248,7 +262,9 @@ export function EModePanel({ reserves, account, head, onDone }: Props) {
         <Banners problems={problems} warnings={warnings} />
 
         <StepsFold
-          steps={[{ label: target ? `${target.id === 0 ? 'Sortir de l’eMode' : `Passer en ${name(target)}`} (transaction)` : 'Changer d’eMode (transaction)' }]}
+          steps={[
+            { label: target ? `${target.id === 0 ? 'Sortir de l’eMode' : `Passer en ${short(target)}`} (transaction)` : 'Changer d’eMode (transaction)' },
+          ]}
           batch={false}
         >
           <p className="muted small">
