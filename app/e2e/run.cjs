@@ -4,6 +4,8 @@
 //   node e2e/run.cjs reduce r2      reduce the position to 2x (target leverage slider)
 //   node e2e/run.cjs close fermer   close everything
 //   node e2e/run.cjs deploy deployer deploy the contract from the test wallet with the app's button
+//   TARGET=13 node e2e/run.cjs emode em   « Changer d’eMode »: put the account in eMode 13 (TARGET=0 leaves eMode); FROM_POSITIONS=1
+//                                   comes through the Positions card's « Changer d’eMode » button
 //   USER_ADDR=0x… node e2e/run.cjs reinvest rei   claim that account's Merkl rewards, swap them, open "Augmenter"
 // USER_ADDR=0x… acts as that account (impersonated on anvil, funded for gas); Merkl's API is fetched from node
 // (its CORS only allows the deployed site).
@@ -238,13 +240,31 @@ const anvil = async (method, params) =>
   // FROM_POSITIONS=1: the market comes from the Positions screen's first « Gérer » button (as a user would reach it)
   if (process.env.FROM_POSITIONS) {
     await page.locator('nav >> text=Positions').first().click()
-    await page.locator('.card button:has-text("Gérer")').first().click({ timeout: 120000 })
+    await page
+      .locator(`.card button:has-text("${mode === 'emode' ? 'Changer d’eMode' : 'Gérer'}")`)
+      .first()
+      .click({ timeout: 120000 })
     await page.waitForTimeout(5000)
   }
   // COLL=cbETH: another collateral than the default pair's; DEBT=USDC: the debt (Morpho: the loan token of the market)
   if (process.env.COLL) await pickToken(page, 'Collatéral', process.env.COLL)
   if (process.env.DEBT) await pickToken(page, 'Dette', process.env.DEBT)
   if (mode === 'roll2') return roll2(page, browser)
+  if (mode === 'emode') {
+    if (!process.env.FROM_POSITIONS) await page.getByRole('radio', { name: 'Changer d’eMode' }).click({ timeout: 60000 })
+    await page.waitForSelector('table.emodes', { timeout: 120000 })
+    // the position is read again every 15 s: let the table settle before reading its rows
+    await page.waitForTimeout(3000)
+    console.log('emodes:', (await page.locator('table.emodes tbody tr').allTextContents()).map((t) => t.replace(/\s+/g, ' ')).join(' | '))
+    if (process.env.TARGET) {
+      const row = page.locator('table.emodes tbody tr', { hasText: process.env.TARGET === '0' ? 'Sans eMode' : `n° ${process.env.TARGET}` }).first()
+      // a refused category sits in the closed « Refusés par Aave » fold: its radio cannot be picked
+      if (!(await row.isVisible().catch(() => false))) await page.locator('summary', { hasText: 'Refusés par Aave' }).click()
+      const radio = row.locator('input[type=radio]')
+      console.log('target:', (await row.innerText()).replace(/\s+/g, ' '), 'enabled:', await radio.isEnabled())
+      if (await radio.isEnabled()) await radio.check()
+    }
+  }
   if (mode === 'refi') {
     await page.getByRole('radio', { name: 'Refinancer' }).click({ timeout: 60000 })
     await page.waitForTimeout(8000)
@@ -366,7 +386,7 @@ const anvil = async (method, params) =>
       await page.waitForTimeout(1000)
       const t = await page.locator('main, .page').first().innerText()
       if (
-        /Position ouverte|Position augmentée|Position réduite|Position fermée|Collatéral changé|Dette changée|PT renouvelé|Position déplacée|Position refinancée|réussi|échoué|Erreur|Revert/i.test(
+        /Position ouverte|Position augmentée|Position réduite|Position fermée|Collatéral changé|Dette changée|PT renouvelé|Position déplacée|Position refinancée|Compte passé en|Compte sorti|réussi|échoué|Erreur|Revert/i.test(
           t,
         ) &&
         i > 3
@@ -378,7 +398,7 @@ const anvil = async (method, params) =>
     console.log('wallet calls:', [...new Set(await page.evaluate(() => window.__calls))].join(','))
     const after = (await page.locator('.notice, .success').allTextContents()).join(' | ')
     console.log('notices after:', after)
-    if (!/Position|Collatéral changé|Dette changée|PT renouvelé|réussi/i.test(after) || /échoué|Erreur|Revert/i.test(after))
+    if (!/Position|Collatéral changé|Dette changée|PT renouvelé|Compte passé en|Compte sorti|réussi/i.test(after) || /échoué|Erreur|Revert/i.test(after))
       fail('pas de succès après signature')
     console.log('real amounts:', (await page.locator('.outcome li').allTextContents()).join(' | '))
     const show = page.locator('button:has-text("Afficher la paire")')

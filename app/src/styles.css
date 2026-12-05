@@ -325,8 +325,10 @@ input[type='range']::-moz-range-thumb { width: 16px; height: 22px; background: v
 tr.dim > td { color: var(--muted); }
 .reserves tr.picked > td { background: var(--sel); }
 .emode-pick { display: flex; gap: var(--s2); align-items: flex-start; cursor: inherit; }
-.emode-pick input { margin: 3px 0 0; accent-color: var(--ink); }
+.emode-pick input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 2px 0 0; padding: 0; box-shadow: none; accent-color: var(--ink); }
+.emode-pick > span { min-width: 0; overflow-wrap: anywhere; }
 .emode-why { display: block; font-weight: 400; }
+.reserves td.nowrap { white-space: nowrap; }
 .tokens .held { font-weight: 700; color: var(--ink); }
 
 /* ---------- menus and pickers (they float: 4 px shadow) ---------- */
