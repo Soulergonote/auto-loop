@@ -13,13 +13,18 @@ import {
   VELORA_EXCLUDE_DEXS,
   VELORA_INCLUDE_DEXS,
   VELORA_PARTNER,
+  GSM_ADAPTER,
   aggregatorsFor,
+  ghoOn,
+  gsmsOn,
   pendleChain,
   routerOf,
   type AggregatorChoice,
   type AggregatorId,
+  type Gsm,
   type Token,
 } from '../../config'
+import { gsmCalldata, quoteGsmBuy, quoteGsmSell } from '../../protocols/gho/gsm'
 import { getPublicClient } from '@wagmi/core'
 import { wagmiConfig } from '../../chain/wagmi'
 import { applySlippage, oracleSwapOut, type Side } from '../../domain/math'
@@ -71,10 +76,15 @@ export type Quote = {
   route?: RouteLeg[]
   /** the Pendle leg of the route: buy, sell or (after maturity) redeem of a PT */
   pendle?: { kind: 'buy' | 'sell' | 'redeem'; pt: Address; priceImpact: number; fixedApy?: number; expiry: number }
+  /**
+   * the GHO Stability Module leg of the route (GHO at 1:1 minus its fee, no price impact), and the best direct quote it
+   * beat (none when no aggregator could quote)
+   */
+  gsm?: { label: string; fee: bigint; feeToken: Token; beat?: { aggregator: AggregatorId; buyAmount: bigint } }
 }
 
 export type RouteLeg = {
-  via: AggregatorId | 'pendle'
+  via: AggregatorId | 'pendle' | 'gsm'
   router: Address
   sell: Token
   buy: Token
@@ -91,10 +101,13 @@ export function quoteSteps(q: Quote, tokenOut: Address): { router: Address; toke
   return q.route.map((l) => ({ router: l.router, tokenOut: l.buy.address, data: l.data, minOut: l.minOut }))
 }
 
-/** Who quotes it, as shown: the aggregator, Pendle, or both for a route through Pendle. */
+/** Who quotes a leg, as shown. */
+export const legLabel = (l: RouteLeg): string => (l.via === 'pendle' ? 'Pendle' : l.via === 'gsm' ? 'GSM GHO' : AGGREGATORS[l.via].label)
+
+/** Who quotes it, as shown: the aggregator, Pendle, the GSM, or several for a route. */
 export function quoteLabel(q: Quote): string {
   if (!q.route) return AGGREGATORS[q.aggregator].label
-  return [...new Set(q.route.map((l) => (l.via === 'pendle' ? 'Pendle' : AGGREGATORS[l.via].label)))].join(' + ')
+  return [...new Set(q.route.map(legLabel))].join(' + ')
 }
 
 type SingleRequest = QuoteRequest & { aggregator: AggregatorId }
@@ -117,8 +130,104 @@ export async function getQuote(req: QuoteRequest, signal?: AbortSignal): Promise
       }
     }
   }
+  if (QUOTE_MODE !== 'mock' && gsmApplies(req)) return withGsm(req, signal)
   if (req.aggregator === 'best') return bestQuote(req, signal)
   return singleQuote(req as SingleRequest, signal)
+}
+
+/**
+ * GHO on one side and a GSM on the chain. Not for a swap from the wallet (`exclude` set): its calldata is decoded
+ * and checked before signing (swapCalldata.ts), which knows the aggregators' formats, not the adapter's.
+ */
+const gsmApplies = (req: QuoteRequest) => {
+  const gho = ghoOn(req.chainId)
+  return !req.exclude && !!gho && (same(req.sell.address, gho) || same(req.buy.address, gho)) && !same(req.sell.address, req.buy.address)
+}
+
+/**
+ * The direct quote and the route through the GSM, side by side; the one that gives more wins. The GSM is only
+ * tried when the executor may call the adapter; a direct quote that failed or is simulated loses to a GSM route.
+ */
+async function withGsm(req: QuoteRequest, signal?: AbortSignal): Promise<Quote> {
+  const direct = (req.aggregator === 'best' ? bestQuote(req, signal) : singleQuote(req as SingleRequest, signal)).catch((e: unknown) => e as Error)
+  const viaGsm = (await routerAllowed(req.chainId, req.taker, GSM_ADAPTER))
+    ? gsmRoute(req, signal).catch((e: unknown) => e as Error)
+    : Promise.resolve(new QuoteError('le contrat n’autorise pas l’adaptateur GSM (déployé avant son ajout)'))
+  const [d, g] = await Promise.all([direct, viaGsm])
+  const live = d instanceof Error || d.simulated ? undefined : d
+  if (!(g instanceof Error) && (!live || g.buyAmount > live.buyAmount)) {
+    return { ...g, gsm: { ...g.gsm!, beat: live && { aggregator: live.aggregator, buyAmount: live.buyAmount } } }
+  }
+  if (d instanceof Error) throw g instanceof Error ? new QuoteError(`${d.message} ; GSM : ${g.message}`) : d
+  return d
+}
+
+/**
+ * GHO through the GSM: when GHO is bought, the stablecoin of a GSM (swapped from the sold token by an aggregator first
+ * when it is another one) is sold to the GSM; when GHO is sold, it buys the GSM's stablecoin, swapped on by an
+ * aggregator when another token is wanted. On Ethereum (USDC and USDT GSMs) the better of the two is kept.
+ */
+async function gsmRoute(req: QuoteRequest, signal?: AbortSignal): Promise<Quote> {
+  const gsms = gsmsOn(req.chainId)
+  const direct = gsms.find((g) => same(g.asset, same(req.buy.address, g.gho) ? req.sell.address : req.buy.address))
+  const settled = await Promise.allSettled((direct ? [direct] : gsms).map((g) => gsmRouteVia(req, g, signal)))
+  const ok = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+  if (ok.length) return ok.reduce((a, b) => (b.buyAmount > a.buyAmount ? b : a))
+  throw new QuoteError(settled.map((r) => (r.status === 'rejected' ? String(r.reason?.message ?? r.reason) : '')).join(' ; '))
+}
+
+async function gsmRouteVia(req: QuoteRequest, g: Gsm, signal?: AbortSignal): Promise<Quote> {
+  const legs: RouteLeg[] = []
+  const buying = same(req.buy.address, g.gho)
+  const stable = same(req.sell.address, g.asset) ? req.sell : same(req.buy.address, g.asset) ? req.buy : stableToken(g)
+  const ghoToken = buying ? req.buy : req.sell
+  let token = req.sell
+  let amount = req.sellAmount
+  const aggregatorLeg = async (buy: Token) => {
+    const q = await liveLeg({ ...req, sell: token, buy, sellAmount: amount }, signal)
+    legs.push({ via: q.aggregator, router: q.router, sell: token, buy, sellAmount: amount, buyAmount: q.buyAmount, minOut: q.minOut, data: q.data })
+    token = buy
+    amount = q.minOut
+  }
+  const gsmLeg = async (side: 'sell' | 'buy', buy: Token) => {
+    const first = legs.length === 0
+    const leg = side === 'sell' ? await quoteGsmSell(req.chainId, g, amount, GSM_ADAPTER) : await quoteGsmBuy(req.chainId, g, amount)
+    if (leg.problem) throw new QuoteError(`${g.label} : ${leg.problem}`)
+    // after an aggregator, the leg takes everything it delivered: its exact amount is only known on chain
+    const data = gsmCalldata(side, g, first ? amount : undefined, leg.minOut, req.taker)
+    legs.push({ via: 'gsm', router: GSM_ADAPTER, sell: token, buy, sellAmount: amount, buyAmount: leg.out, minOut: leg.minOut, data })
+    token = buy
+    amount = leg.minOut
+    return leg.fee
+  }
+  let fee: bigint
+  if (buying) {
+    if (!same(token.address, g.asset)) await aggregatorLeg(stable)
+    fee = await gsmLeg('sell', req.buy)
+  } else {
+    fee = await gsmLeg('buy', stable)
+    if (!same(token.address, req.buy.address)) await aggregatorLeg(req.buy)
+  }
+  const last = legs.at(-1)!
+  const firstAggregator = legs.find((l) => l.via !== 'gsm')?.via as AggregatorId | undefined
+  return {
+    aggregator: firstAggregator ?? (req.aggregator === 'best' ? (aggregatorsFor(req.chainId)[0] ?? 'kyber') : req.aggregator),
+    router: last.router,
+    data: last.data,
+    sellAmount: req.sellAmount,
+    buyAmount: last.buyAmount,
+    minOut: last.minOut,
+    simulated: false,
+    fetchedAt: Date.now(),
+    route: legs,
+    gsm: { label: g.label, fee, feeToken: ghoToken },
+  }
+}
+
+/** The GSM's stablecoin as a token of the route (USDC/USDT: 6 decimals on every chain with a GSM). */
+const stableToken = (g: Gsm): Token => {
+  const symbol = g.label.replace('GSM ', '')
+  return { symbol, name: symbol, address: g.asset, decimals: 6 }
 }
 
 const allowedCache = new Map<string, Promise<boolean>>()
@@ -130,7 +239,11 @@ const allowedCache = new Map<string, Promise<boolean>>()
  */
 function takerAllows(chainId: number, taker: Address, id: AggregatorId): Promise<boolean> {
   if (!AGGREGATORS[id].optional) return Promise.resolve(true)
-  const router = routerOf(id, chainId)
+  return routerAllowed(chainId, taker, routerOf(id, chainId))
+}
+
+/** Whether the taker whitelists `router`; a taker without code (wallet, fork-test address) can call any. */
+function routerAllowed(chainId: number, taker: Address, router: Address): Promise<boolean> {
   const key = `${chainId}:${taker.toLowerCase()}:${router}`
   let p = allowedCache.get(key)
   if (!p) {

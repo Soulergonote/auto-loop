@@ -7,7 +7,7 @@ import { protocolName, MORPHO_BLUE, type AggregatorChoice } from '../../../confi
 import { erc20Abi } from '../../../chain/abi'
 import type { Reserves, UserState } from '../../../protocols/aave/useMarket'
 import { useQuote } from '../../../services/quotes/useQuote'
-import { getQuote, quoteLabel } from '../../../services/quotes/quotes'
+import { getQuote, legLabel, quoteLabel } from '../../../services/quotes/quotes'
 import { daysToMaturity, isExpired } from '../../../protocols/pendle/pt'
 import { collateralToSellForRepay, flashLoanOwed, pairPosition, positionLeverage, repayForTarget, roundSignificant, toBase } from '../../../domain/math'
 import { useDebounced } from '../../../ui/useDebounced'
@@ -470,10 +470,7 @@ function ClosePanelInner(p: {
               <p className="small">
                 Route :{' '}
                 {q.route
-                  .map(
-                    (l) =>
-                      `${l.sell.symbol} → ${l.buy.symbol} (${l.via === 'pendle' ? (q.pendle?.kind === 'redeem' ? 'rachat Pendle' : 'Pendle') : quoteLabel({ ...q, route: undefined, aggregator: l.via })})`,
-                  )
+                  .map((l) => `${l.sell.symbol} → ${l.buy.symbol} (${l.via === 'pendle' && q.pendle?.kind === 'redeem' ? 'rachat Pendle' : legLabel(l)})`)
                   .join(', ')}
                 .
               </p>

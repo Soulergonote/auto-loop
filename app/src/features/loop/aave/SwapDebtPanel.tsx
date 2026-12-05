@@ -26,7 +26,7 @@ import { RateMetric } from '../shared/RateMetric'
 import { adjustedRate, kinkOf, rateOf } from '../../../domain/irm'
 import { aaveCurveIn, snapshotQuery } from '../../../protocols/aave/snapshot'
 import { DeployPanel } from '../shared/DeployPanel'
-import { SettingsFold, SlippageField, StepsFold } from '../shared/folds'
+import { QuoteRoute, SettingsFold, SlippageField, StepsFold } from '../shared/folds'
 
 const PARTS = ['25', '50', '100'] as const
 const BPS = 10_000n
@@ -386,6 +386,7 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
         {q && (
           <Fold title="Devis" value={`${quoteLabel(q)} · minimum ${fmtAmount(q.minOut, D.token.decimals)} ${D.token.symbol}`}>
             <QuoteCompare quote={q} token={D.token} />
+            <QuoteRoute quote={q} />
             {preview && (
               <dl className="preview">
                 <dt>{q.route ? 'Routeurs' : 'Routeur'}</dt>

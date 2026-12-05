@@ -35,7 +35,7 @@ import { signBlocker } from '../shared/signing'
 import { RateMetric } from '../shared/RateMetric'
 import { adjustedRate, rateOf, type AdjustedRate } from '../../../domain/irm'
 import { aaveCurveIn, snapshotQuery } from '../../../protocols/aave/snapshot'
-import { SettingsFold, SlippageField, StepsFold } from '../shared/folds'
+import { QuoteRoute, SettingsFold, SlippageField, StepsFold } from '../shared/folds'
 
 const PARTS = ['25', '50', '100'] as const
 
@@ -430,6 +430,7 @@ export function SwapCollateralPanel({
         {q && T && (
           <Fold title="Devis" value={`${quoteLabel(q)} · minimum ${fmtAmount(q.minOut, T.token.decimals)} ${T.token.symbol}`}>
             <QuoteCompare quote={q} token={T.token} />
+            <QuoteRoute quote={q} />
             {preview && (
               <dl className="preview">
                 <dt>{q.route ? 'Routeurs' : 'Routeur'}</dt>
