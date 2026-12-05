@@ -12,6 +12,7 @@ import { AaveOpenPanel } from './AaveOpenPanel'
 import { AaveClosePanel } from './AaveClosePanel'
 import { SwapCollateralPanel } from './SwapCollateralPanel'
 import { SwapDebtPanel } from './SwapDebtPanel'
+import { EModePanel } from './EModePanel'
 import { DeployPanel } from '../shared/DeployPanel'
 import { type Pick } from '../../scanner/Scanner'
 import { needsRenewal } from '../../../protocols/pendle/pt'
@@ -66,7 +67,7 @@ function AaveViewBody({
   seed,
   onExecutor,
 }: AaveViewProps) {
-  const [tab, setTab] = useState<'open' | 'close' | 'swap' | 'debt' | 'reinvest' | 'renew'>(seed?.tab ?? 'open')
+  const [tab, setTab] = useState<'open' | 'close' | 'swap' | 'debt' | 'reinvest' | 'renew' | 'emode'>(seed?.tab ?? 'open')
   // filled by the reinvest flow's last step: "Augmenter" with the capital it gained
   const [augment, setAugment] = useState<{ emode: number; leverage: number; amount: string; capital?: Address }>()
   // a PT roll in two steps: after the close, open this PT with the collateral given back
@@ -84,6 +85,8 @@ function AaveViewBody({
   const canSwap = !!account && m.executorVersion === 2 && !!market.user && market.user.aTokenBalance > 0n
   // contract v2: the debt of an existing position can move to another asset without closing it
   const canDebt = !!account && m.executorVersion === 2 && !!market.user && market.user.debtBalance > 0n
+  // an open position can move to another eMode (one setUserEMode transaction, any contract version)
+  const canEMode = !!account && !!market.user && (market.user.account.debtBase > 0n || market.user.account.collateralBase > 0n)
   // a PT in its last month (or matured) can be rolled into a later one, without closing
   const pt = r?.collateral.pt
   const canRenew = canSwap && !!pt && needsRenewal(pt)
@@ -215,6 +218,7 @@ function AaveViewBody({
             { value: 'close', label: 'Fermer / réduire' },
             ...(canSwap || tab === 'swap' ? [{ value: 'swap' as const, label: 'Changer de collatéral' }] : []),
             ...(canDebt || tab === 'debt' ? [{ value: 'debt' as const, label: 'Changer de dette' }] : []),
+            ...(canEMode || tab === 'emode' ? [{ value: 'emode' as const, label: 'Changer d’eMode' }] : []),
             ...(canRenew || tab === 'renew' ? [{ value: 'renew' as const, label: 'Renouveler' }] : []),
             ...(canReinvest ? [{ value: 'reinvest' as const, label: 'Réinvestir' }] : []),
           ]}
@@ -264,6 +268,7 @@ function AaveViewBody({
         }}
       />
     )
+  if (tab === 'emode' && account) return <EModePanel reserves={r} account={account} head={head} onDone={market.refetchUser} />
   if (tab === 'debt' && account && market.user)
     return (
       <SwapDebtPanel

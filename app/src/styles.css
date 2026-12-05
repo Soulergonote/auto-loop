@@ -323,6 +323,11 @@ input[type='range']::-moz-range-thumb { width: 16px; height: 22px; background: v
 .reserves tr.clickable:hover > td { background: var(--sel-soft); }
 .reward { color: var(--good); }
 tr.dim > td { color: var(--muted); }
+.reserves tr.picked > td { background: var(--sel); }
+.emode-pick { display: flex; gap: var(--s2); align-items: flex-start; cursor: inherit; }
+.emode-pick input { margin: 3px 0 0; accent-color: var(--ink); }
+.emode-why { display: block; font-weight: 400; }
+.tokens .held { font-weight: 700; color: var(--ink); }
 
 /* ---------- menus and pickers (they float: 4 px shadow) ---------- */
 .wallet-menu { position: relative; }
