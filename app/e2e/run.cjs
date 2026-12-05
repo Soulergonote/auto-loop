@@ -4,8 +4,7 @@
 //   node e2e/run.cjs reduce r2      reduce the position to 2x (target leverage slider)
 //   node e2e/run.cjs close fermer   close everything
 //   node e2e/run.cjs deploy deployer deploy the contract from the test wallet with the app's button
-//   TARGET=13 node e2e/run.cjs emode em   « Changer d’eMode »: put the account in eMode 13 (TARGET=0 leaves eMode); FROM_POSITIONS=1
-//                                   comes through the Positions card's « Changer d’eMode » button
+//   TARGET=13 node e2e/run.cjs emode em   « Changer d’eMode »: put the account in eMode 13 (TARGET=0 leaves eMode)
 //   USER_ADDR=0x… node e2e/run.cjs reinvest rei   claim that account's Merkl rewards, swap them, open "Augmenter"
 // USER_ADDR=0x… acts as that account (impersonated on anvil, funded for gas); Merkl's API is fetched from node
 // (its CORS only allows the deployed site).
@@ -251,7 +250,7 @@ const anvil = async (method, params) =>
   if (process.env.DEBT) await pickToken(page, 'Dette', process.env.DEBT)
   if (mode === 'roll2') return roll2(page, browser)
   if (mode === 'emode') {
-    if (!process.env.FROM_POSITIONS) await page.getByRole('radio', { name: 'Changer d’eMode' }).click({ timeout: 60000 })
+    await page.getByRole('radio', { name: 'Changer d’eMode' }).click({ timeout: 60000 })
     await page.waitForSelector('table.emodes', { timeout: 120000 })
     // the position is read again every 15 s: let the table settle before reading its rows
     await page.waitForTimeout(3000)
