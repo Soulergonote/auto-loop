@@ -13,7 +13,7 @@ import { toBase } from '../../domain/math'
 import { readNativeYields } from '../../services/yield/nativeYield'
 import { ptYield, readFeedDiscount, readPtInfos, type PtInfo } from '../pendle/pt'
 import type { EModeCategory, Reserve } from './useMarket'
-import type { Holding } from '../../features/positions/positions'
+import type { Holding } from '../../features/positions/positionSummary'
 
 export type SnapReserve = Reserve & {
   /** underlying held by the aToken: what can be borrowed or withdrawn right now (base units) */

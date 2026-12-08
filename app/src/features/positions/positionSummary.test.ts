@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { campaignYields, campaignsForPair, toCampaign } from '../../services/merkl'
-import { merklBalances, summarizePosition, type Holding } from './positions'
+import { merklBalances, summarizePosition, type Holding } from './positionSummary'
 import { USD, reserve } from '../../test/testReserves'
 import type { SnapReserve } from '../../protocols/aave/snapshot'
 

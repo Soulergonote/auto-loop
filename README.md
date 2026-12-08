@@ -12,3 +12,5 @@ App en ligne : https://soulergonote.github.io/auto-loop/ (100 % statique, publi�
 | `.github/workflows/` | `pages.yml` : lint, format, tests et build de l'app, puis publication. `contracts.yml` : `forge test` hors tests sur fork. `weekly-fork.yml` : chaque semaine, les API extérieures et le parcours complet sur fork. |
 
 Agrégateurs : Velora, KyberSwap et 1inch. Les contrats n'ont ni propriétaire ni admin et ne gardent aucun fonds ; audit interne de la V2 seulement, pas d'audit externe.
+
+Licence MIT (`LICENSE`), sauf les dépendances de test sous leur propre licence (voir `contracts/README.md`).
