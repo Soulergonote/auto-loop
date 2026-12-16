@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assetsByCount, curvePoints, filterRates, firstDesc, landmarks, networksOf, rateGrid, sortRates, type DollarRate } from './dollarRates'
+import { weightedMedian, assetsByCount, curvePoints, filterRates, firstDesc, landmarks, networksOf, rateGrid, sortRates, type DollarRate } from './dollarRates'
 
 const NOW = 1797411000
 const row = (key: string, over: Partial<DollarRate> = {}): DollarRate => ({
@@ -100,5 +100,32 @@ describe('sortRates', () => {
   })
   it('starts high for deposits and sizes, low for the rest', () => {
     expect(['lend', 'size', 'borrow', 'maturity', 'asset'].map((k) => firstDesc(k as never))).toEqual([true, true, false, false, false])
+  })
+})
+
+describe('weightedMedian', () => {
+  it('is the rate of the median dollar, which a tiny extreme market does not move', () => {
+    // Morpho USDC on Ethereum, 16 Dec 2026: a 27 k$ market at 100 % used paid 297,995 %
+    const markets = [
+      { value: 0.0308, weight: 234e6 },
+      { value: 0.0308, weight: 80e6 },
+      { value: 0.049, weight: 39e6 },
+      { value: 2979.95, weight: 27_277 },
+    ]
+    expect(weightedMedian(markets)).toBe(0.0308)
+    expect(
+      weightedMedian([
+        { value: 0.02, weight: 1 },
+        { value: 0.04, weight: 3 },
+      ]),
+    ).toBe(0.04)
+    expect(
+      weightedMedian([
+        { value: 0.02, weight: 1 },
+        { value: 0.04, weight: 1 },
+      ]),
+    ).toBe(0.02)
+    expect(weightedMedian([{ value: 0.02, weight: 0 }])).toBeUndefined()
+    expect(weightedMedian([])).toBeUndefined()
   })
 })

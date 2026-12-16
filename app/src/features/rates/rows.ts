@@ -4,7 +4,7 @@
  */
 import type { Address } from 'viem'
 import { MARKETS, MORPHO_NETWORKS, marketInstance, networkName, protocolName } from '../../config'
-import type { DollarRate } from '../../domain/dollarRates'
+import { weightedMedian, type DollarRate } from '../../domain/dollarRates'
 import { isUsdStable } from '../../domain/pairs'
 import type { Snapshot } from '../../protocols/aave/snapshot'
 import type { V4Reserve } from '../../protocols/aavev4/reserves'
@@ -69,9 +69,10 @@ export function v4Rows(reserves: V4Reserve[]): DollarRate[] {
 }
 
 /**
- * Morpho Blue: the listed markets of each dollar lent on a network, as one line: what suppliers earn weighted by
- * supply, what borrowers pay weighted by debt, the whole supply as size, the largest market as link. Markets whose
- * supply rate was not read (an older snapshot) count in the borrow rate and the size only.
+ * Morpho Blue: the listed markets of each dollar lent on a network, as one line: the rate of the median dollar
+ * supplied (weighted median, so that a tiny market at 100 % utilization does not set it) and of the median dollar
+ * borrowed, the whole supply as size, the largest market as link. Markets whose supply rate was not read (an older
+ * snapshot) count in the borrow rate and the size only.
  */
 export function morphoRows(chainId: number, markets: MorphoMarket[]): DollarRate[] {
   const byLoan = new Map<string, MorphoMarket[]>()
@@ -84,9 +85,6 @@ export function morphoRows(chainId: number, markets: MorphoMarket[]): DollarRate
     const supplied = (m: MorphoMarket) => m.borrowUsd + m.liquidityUsd
     const size = ms.reduce((s, m) => s + supplied(m), 0)
     if (size <= 0) return []
-    const withSupply = ms.filter((m) => m.supplyApy !== undefined)
-    const supplyBase = withSupply.reduce((s, m) => s + supplied(m), 0)
-    const debt = ms.reduce((s, m) => s + m.borrowUsd, 0)
     const largest = ms.reduce((a, b) => (supplied(b) > supplied(a) ? b : a))
     return [
       {
@@ -97,8 +95,8 @@ export function morphoRows(chainId: number, markets: MorphoMarket[]): DollarRate
         protocol: 'Morpho',
         detail: `${ms.length} marché${ms.length > 1 ? 's' : ''}`,
         kind: 'variable' as const,
-        lend: supplyBase > 0 ? withSupply.reduce((s, m) => s + m.supplyApy! * supplied(m), 0) / supplyBase : undefined,
-        borrow: debt > 0 ? ms.reduce((s, m) => s + m.borrowApy * m.borrowUsd, 0) / debt : undefined,
+        lend: weightedMedian(ms.flatMap((m) => (m.supplyApy !== undefined ? [{ value: m.supplyApy, weight: supplied(m) }] : []))),
+        borrow: weightedMedian(ms.map((m) => ({ value: m.borrowApy, weight: m.borrowUsd }))),
         sizeUsd: size,
         href: morphoMarketUrl(chainId, largest.id),
       },
@@ -118,7 +116,7 @@ export function savingsRows(found: SourceData): DollarRate[] {
         chainId: x.chainId,
         network: networkLabel(x.chainId),
         protocol: x.label === 'ASR' ? 'Aave' : 'Sky',
-        detail: `${x.label} · ${x.symbol}`,
+        detail: [x.label, x.symbol, x.note].filter(Boolean).join(' · '),
         kind: 'savings' as const,
         lend: f.apy,
       },

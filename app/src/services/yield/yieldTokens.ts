@@ -22,6 +22,8 @@ export type OnchainRate = {
   label: string
   symbol: string
   asset: string
+  /** said next to the rate on the Taux page when the saver bears more than the issuer's risk */
+  note?: string
 }
 
 export const ONCHAIN_RATES: OnchainRate[] = [
@@ -54,6 +56,8 @@ export const ONCHAIN_RATES: OnchainRate[] = [
     label: 'STR',
     symbol: 'stUSDS',
     asset: 'USDS',
+    // stUSDS funds SKY-backed loans and takes their losses; its share price grew 34 % a year over 7 days to 16 Dec 2026
+    note: 'capital à risque',
   },
   // sGHO (Aave Savings GHO, ERC-4626 behind a proxy) earns the Aave Savings Rate set by governance: `ratePerSecond` is
   // targetRate (bps APR) / year in ray, 4.5 % APR on 16 Dec 2026

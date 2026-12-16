@@ -28,6 +28,22 @@ export type DollarRate = {
   href?: string
 }
 
+/**
+ * The value that half the weight sits at or below: a rate « typical of the money », which one tiny market at 100 %
+ * utilization (a borrow rate of thousands of %) cannot drag. Undefined without weight.
+ */
+export function weightedMedian(items: { value: number; weight: number }[]): number | undefined {
+  const xs = items.filter((x) => x.weight > 0 && Number.isFinite(x.value)).sort((a, b) => a.value - b.value)
+  const total = xs.reduce((s, x) => s + x.weight, 0)
+  if (total <= 0) return undefined
+  let acc = 0
+  for (const x of xs) {
+    acc += x.weight
+    if (acc >= total / 2) return x.value
+  }
+  return xs[xs.length - 1].value
+}
+
 export type RateFilters = {
   /** a stable's symbol, or every one */
   asset: string | 'all'

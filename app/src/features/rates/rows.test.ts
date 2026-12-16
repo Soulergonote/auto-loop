@@ -99,7 +99,7 @@ describe('v4Rows', () => {
 })
 
 describe('morphoRows', () => {
-  it('folds the listed markets of a dollar into one line, rates weighted by supply and by debt', () => {
+  it('folds the listed markets of a dollar into one line, at the rates of the median dollar supplied and borrowed', () => {
     const [usdc, , reusd] = MORPHO_MARKETS
     const a = { ...usdc, supplyApy: 0.08, borrowApy: 0.1, borrowUsd: 80, liquidityUsd: 20 }
     const b = { ...reusd, supplyApy: 0.02, borrowApy: 0.04, borrowUsd: 20, liquidityUsd: 180 }
@@ -107,9 +107,9 @@ describe('morphoRows', () => {
     const rows = morphoRows(1, [a, b, unlisted, MORPHO_MARKETS[1]])
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ asset: 'USDC', network: 'Ethereum', protocol: 'Morpho', detail: '2 marchés', sizeUsd: 300 })
-    // (8 % x 100 + 2 % x 200) / 300 and (10 % x 80 + 4 % x 20) / 100
-    expect(rows[0].lend).toBeCloseTo(0.04)
-    expect(rows[0].borrow).toBeCloseTo(0.088)
+    // supply: 100 $ at 8 %, 200 $ at 2 % → 2 %; debt: 80 $ at 10 %, 20 $ at 4 % → 10 %
+    expect(rows[0].lend).toBe(0.02)
+    expect(rows[0].borrow).toBe(0.1)
     // the largest market is the link
     expect(rows[0].href).toBe(morphoMarketUrl(1, b.id))
   })
