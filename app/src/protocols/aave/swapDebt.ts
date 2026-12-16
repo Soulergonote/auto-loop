@@ -68,7 +68,7 @@ const hasBit = (bitmap: bigint, id: number) => ((bitmap >> BigInt(id)) & 1n) ===
  * Debt assets the position can move to: borrowable (active, not frozen or paused, borrowing on), neither the current
  * debt nor the collateral, and, for an account in eMode, borrowable in its category.
  */
-export function debtTargets(reserves: Reserve[], from: Address, collateral: Address, emode?: EModeCategory): Reserve[] {
+export function debtTargets<R extends Reserve>(reserves: R[], from: Address, collateral: Address, emode?: EModeCategory): R[] {
   const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase()
   return reserves.filter(
     (r) =>
