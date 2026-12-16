@@ -8,7 +8,7 @@ import { ExtLink } from '../../ui/ExtLink'
 import { withData } from '../../services/queryData'
 import { scanMarket, type ScanFlag } from './aaveScan'
 import { groupLines, pinFirst, spreadOf, type Group } from './scanGroups'
-import { estimatedRoundTripUsd, gainPerYearUsd, parseAmountUsd, paybackDays } from './sizing'
+import { estimatedRoundTripUsd, gainPerYearUsd, parseAmountUsd, paybackDays, tokensForUsd } from './sizing'
 import type { PairKind } from '../../domain/slippage'
 import { useDebounced } from '../../ui/useDebounced'
 import {
@@ -57,12 +57,6 @@ export type Pick = {
   tab?: 'reinvest' | 'renew' | 'close'
   /** capital to fill in, collateral units as typed text (from the Scanner's amount) */
   amount?: string
-}
-
-/** USD → collateral amount to prefill, 6 significant digits; oracle price in 8 decimals */
-const tokensFor = (usd: number, price: bigint) => {
-  const n = usd / (Number(price) / 1e8)
-  return Number.isFinite(n) && n > 0 ? String(Number(n.toPrecision(6))) : undefined
 }
 
 const HFS = SCAN_HFS
@@ -374,7 +368,7 @@ export function Scanner({
               debt: r.debt.token.address,
               emode: r.emode?.id ?? 0,
               leverage: r.leverage,
-              amount: amountUsd !== undefined ? tokensFor(amountUsd, r.collateral.price) : undefined,
+              amount: amountUsd !== undefined ? tokensForUsd(amountUsd, r.collateral.price) : undefined,
             }),
         })
       }
@@ -499,7 +493,7 @@ export function Scanner({
                 debtId: D.reserveId,
                 tab: 'open',
                 leverage: r.leverage,
-                amount: amountUsd !== undefined ? tokensFor(amountUsd, C.price) : undefined,
+                amount: amountUsd !== undefined ? tokensForUsd(amountUsd, C.price) : undefined,
               })
           : undefined,
       })
