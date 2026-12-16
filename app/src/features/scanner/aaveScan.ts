@@ -85,7 +85,7 @@ const canBeCollateral = (r: SnapReserve) =>
 const canBeBorrowed = (r: SnapReserve) => r.config.active && !r.config.paused && !r.config.frozen && r.config.flashLoanEnabled
 
 /** What is left under a cap (whole tokens, 0 = none), in base units. */
-function roomUnderCap(capTokens: bigint, used: bigint, price: bigint): bigint {
+export function roomUnderCap(capTokens: bigint, used: bigint, price: bigint): bigint {
   if (capTokens === 0n) return BigInt(Number.MAX_SAFE_INTEGER) * 10n ** 8n
   const room = capTokens * price - used
   return room > 0n ? room : 0n
