@@ -17,6 +17,8 @@ export type ChangeEffect = {
   apyAfter: number
   /** the change moves something the position depends on */
   touches: boolean
+  /** the health factor goes down by more than accrued interest would */
+  hfDrops: boolean
   /** the health factor after is under 1: the position can be liquidated */
   liquidates: boolean
 }
@@ -119,9 +121,11 @@ export function changeEffect(
     apyBefore,
     apyAfter,
     touches: lines.length > 0 || hfMoved,
+    hfDrops: hfMoved && next.hf < prev.hf,
     liquidates: next.hf < 1,
   }
 }
 
-/** « 1.051 → 1.044 » with 3 decimals, for a line where the health factor moves by a little. */
-export const hfMove = (e: Pick<ChangeEffect, 'hfBefore' | 'hfAfter'>) => arrow(fmtHfFine(e.hfBefore), fmtHfFine(e.hfAfter))
+/** « 1.051 → 1.044 » with 3 decimals, as the health factor moves by a little; « inchangé (1.051) » when it does not. */
+export const hfMove = (e: Pick<ChangeEffect, 'hfBefore' | 'hfAfter'>) =>
+  fmtHfFine(e.hfBefore) === fmtHfFine(e.hfAfter) ? `inchangé (${fmtHfFine(e.hfAfter)})` : arrow(fmtHfFine(e.hfBefore), fmtHfFine(e.hfAfter))

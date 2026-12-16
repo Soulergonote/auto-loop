@@ -48,7 +48,9 @@ describe('effect of an upcoming change on a position', () => {
     const e = changeEffect(reading(), reading({ hf: 1.0510001 }), holdings)
     expect(plain(e.lines)).toEqual([])
     expect(e.touches).toBe(false)
+    expect(e.hfDrops).toBe(false)
     expect(e.liquidates).toBe(false)
+    expect(hfMove(e)).toBe('inchangé (1.051)')
     expect(e.apyAfter).toBeCloseTo(e.apyBefore, 10)
   })
 
@@ -56,6 +58,7 @@ describe('effect of an upcoming change on a position', () => {
     const e = changeEffect(reading({ emode: inEMode(9310) }), reading({ hf: 1.044, emode: inEMode(9250, 9110) }), holdings, { emodeLabel: 'USDe Stablecoins' })
     expect(plain(e.lines)).toEqual(['Seuil de liquidation de l’eMode « USDe Stablecoins » : 93.1 % → 92.5 %'])
     expect(e.touches).toBe(true)
+    expect(e.hfDrops).toBe(true)
     expect(hfMove(e)).toBe('1.051 → 1.044')
   })
 
