@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getAddress } from 'viem'
-import { bestMidnightRates, fetchMidnightRates, midnightApy, type MidnightBook } from './midnight'
+import { fetchMidnightRates, midnightApy, midnightRates, type MidnightBook } from './midnight'
 
 const NOW = 1797411000 // 16 Dec 2026 08:50 UTC
 const DEC25 = 1798210800 // the first maturity listed then, 9.26 days later
 const USDC_BASE = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+const CBBTC = '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf'
+const WETH = '0x4200000000000000000000000000000000000006'
 const level = (price: string, assets: string) => ({ price, assets })
 // trimmed from /v0/midnight/books on 16 Dec 2026: two books of USDC on Base (other collaterals) sharing an offer
 const book = (over: Partial<MidnightBook> = {}): MidnightBook => ({
@@ -12,6 +14,7 @@ const book = (over: Partial<MidnightBook> = {}): MidnightBook => ({
   chain_id: 8453,
   loan_token: USDC_BASE,
   maturity: DEC25,
+  collaterals: [{ token: CBBTC }],
   asks: [level('998934100000000000', '825391242')],
   bids: [level('998474200000000000', '101000000'), level('998347800000000000', '101000000')],
   ...over,
@@ -34,14 +37,15 @@ describe('midnightApy', () => {
   })
 })
 
-describe('bestMidnightRates', () => {
-  it('merges the books of a loan token and maturity: best price, its size once', () => {
-    const [r, ...rest] = bestMidnightRates(
+describe('midnightRates', () => {
+  it('merges the books of a loan token and maturity, best first, a shared offer once', () => {
+    const [r, ...rest] = midnightRates(
       [
         book(),
-        // the same lend offer in another book, a better borrow offer, an ask too dear
+        // another collateral: the same lend offer, a dearer ask, a better borrow offer
         book({
           market_id: '0xa2',
+          collaterals: [{ token: WETH }],
           asks: [level('998934100000000000', '825391242'), level('999000000000000000', '5')],
           bids: [level('998500000000000000', '7')],
         }),
@@ -52,12 +56,19 @@ describe('bestMidnightRates', () => {
     )
     expect(rest).toEqual([])
     expect(r).toMatchObject({ chainId: 8453, loanToken: getAddress(USDC_BASE), maturity: DEC25, books: 2 })
-    expect(r.lend).toMatchObject({ price: 998934100000000000n, assets: 825391242n })
-    expect(r.borrow).toMatchObject({ price: 998500000000000000n, assets: 7n })
-    expect(r.lend!.apy).toBeLessThan(r.borrow!.apy)
+    expect(r.lend.map((l) => [l.price, l.assets, l.collaterals])).toEqual([
+      [998934100000000000n, 825391242n, [getAddress(CBBTC)]],
+      [999000000000000000n, 5n, [getAddress(WETH)]],
+    ])
+    expect(r.borrow.map((l) => [l.price, l.collaterals])).toEqual([
+      [998500000000000000n, [getAddress(WETH)]],
+      [998474200000000000n, [getAddress(CBBTC)]],
+      [998347800000000000n, [getAddress(CBBTC)]],
+    ])
+    expect(r.lend[0].apy).toBeLessThan(r.borrow[0].apy)
   })
-  it('keeps one-sided books apart by maturity and chain, drops empty or maturing ones', () => {
-    const out = bestMidnightRates(
+  it('keeps one-sided books apart by maturity and chain, drops empty, maturing or unreadable ones', () => {
+    const out = midnightRates(
       [
         book({ market_id: '0xb1', maturity: DEC25 + 30 * 86_400, bids: [] }),
         book({ market_id: '0xb2', chain_id: 1, asks: [] }),
@@ -67,9 +78,9 @@ describe('bestMidnightRates', () => {
       ],
       NOW,
     )
-    expect(out.map((r) => [r.chainId, r.maturity, !!r.lend, !!r.borrow])).toEqual([
-      [1, DEC25, false, true],
-      [8453, DEC25 + 30 * 86_400, true, false],
+    expect(out.map((r) => [r.chainId, r.maturity, r.lend.length, r.borrow.length])).toEqual([
+      [1, DEC25, 0, 2],
+      [8453, DEC25 + 30 * 86_400, 1, 0],
     ])
   })
 })
@@ -82,7 +93,14 @@ describe('fetchMidnightRates', () => {
     vi.stubGlobal('fetch', async (url: string) => {
       urls.push(url)
       if (url.startsWith('https://coins.llama.fi'))
-        return new Response(JSON.stringify({ coins: { [`base:${USDC_BASE}`]: { symbol: 'USDC', price: 0.9998, decimals: 6 } } }))
+        return new Response(
+          JSON.stringify({
+            coins: {
+              [`base:${USDC_BASE}`]: { symbol: 'USDC', price: 0.9998, decimals: 6 },
+              [`base:${CBBTC}`]: { symbol: 'cbBTC', price: 87_000, decimals: 8 },
+            },
+          }),
+        )
       const q = new URL(url).searchParams
       const now = Number(q.get('maturity_gte'))
       const m = (id: string, over: Partial<MidnightBook> = {}) => book({ market_id: id, maturity: now + 30 * 86_400, ...over })
@@ -99,5 +117,6 @@ describe('fetchMidnightRates', () => {
     expect(rates).toHaveLength(1)
     expect(rates[0]).toMatchObject({ chainId: 8453, books: 2 })
     expect(tokens.get(`8453:${USDC_BASE}`)).toEqual({ symbol: 'USDC', decimals: 6, usd: 0.9998 })
+    expect(tokens.get(`8453:${CBBTC}`)?.symbol).toBe('cbBTC')
   })
 })
