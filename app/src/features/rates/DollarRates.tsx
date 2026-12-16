@@ -216,7 +216,7 @@ export function DollarRates() {
           <p className="muted">Aucun taux avec ces filtres.</p>
         )}
         <p className="muted small">
-          À gauche les taux variables et l’épargne d’aujourd’hui ; à droite les taux fixes, placés à leur échéance. Survoler un point pour sa source.
+          À gauche les taux variables et l’épargne d’aujourd’hui ; à droite les taux fixes, placés à leur échéance. Survoler ou toucher un point pour sa source.
         </p>
       </Card>
 
@@ -298,12 +298,16 @@ export function DollarRates() {
                     <b>{r.asset}</b>
                   </td>
                   <td data-label="Source">
-                    <Place text={where(r)} />
-                    {r.href && <ExtLink href={r.href} title={`${r.protocol} · ${r.network}`} />}
-                    {r.detail && <div className="muted small">{r.detail}</div>}
+                    <div>
+                      <Place text={where(r)} />
+                      {r.href && <ExtLink href={r.href} title={`${r.protocol} · ${r.network}`} />}
+                      {r.detail && <div className="muted small">{r.detail}</div>}
+                    </div>
                   </td>
                   <td data-label="Échéance">
-                    <Term row={r} now={now} />
+                    <div>
+                      <Term row={r} now={now} />
+                    </div>
                   </td>
                   <td data-label="Prêter" className="num">
                     {rate(r.lend)}
