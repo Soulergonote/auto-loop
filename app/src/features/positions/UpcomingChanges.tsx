@@ -37,7 +37,8 @@ export function useUpcomingChanges(
   campaigns: Campaign[] | undefined,
 ): UpcomingState {
   const proposals = useQuery(proposalsQuery())
-  const upcoming = useQuery(upcomingQuery(market, proposals.data))
+  // without the proposals (Ethereum unreachable), queued payloads, Edge and the Risk Council still count
+  const upcoming = useQuery(upcomingQuery(market, proposals.data ?? (proposals.isError ? [] : undefined)))
   const simulable = !NO_SIMULATION.has(market.chain.id)
   const assets = useMemo(() => holdings.map((h) => h.reserve.token.address), [holdings])
   const replay = useQuery({
