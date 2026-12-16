@@ -9,16 +9,63 @@
  */
 import type { Address } from 'viem'
 
-/** A rate the token's contract (or its savings module) publishes: a per-second ray (1e27), as Maker/Sky contracts do. */
-export type OnchainRate = { chainId: number; token: Address; source: Address; fn: 'dsr' | 'ssr' | 'str'; label: string }
+/**
+ * A rate the token's contract (or its savings module) publishes, per second in ray (1e27): compounded, 1e27 + rate, as
+ * Maker/Sky contracts do (`dsr`, `ssr`, `str`), or the bare rate (`ratePerSecond`, sGHO). `symbol` is the savings token,
+ * `asset` the dollar it holds (Taux page, A19).
+ */
+export type OnchainRate = {
+  chainId: number
+  token: Address
+  source: Address
+  fn: 'dsr' | 'ssr' | 'str' | 'ratePerSecond'
+  label: string
+  symbol: string
+  asset: string
+}
 
 export const ONCHAIN_RATES: OnchainRate[] = [
   // sDAI earns the DAI Savings Rate, set in the Pot
-  { chainId: 1, token: '0x83F20F44975D03b1b09e64809B757c47f942BEeA', source: '0x197E90f9FAD81970bA7976f33CbD77088E5D7cf7', fn: 'dsr', label: 'DSR' },
+  {
+    chainId: 1,
+    token: '0x83F20F44975D03b1b09e64809B757c47f942BEeA',
+    source: '0x197E90f9FAD81970bA7976f33CbD77088E5D7cf7',
+    fn: 'dsr',
+    label: 'DSR',
+    symbol: 'sDAI',
+    asset: 'DAI',
+  },
   // sUSDS earns the Sky Savings Rate, stored in the token itself
-  { chainId: 1, token: '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD', source: '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD', fn: 'ssr', label: 'SSR' },
+  {
+    chainId: 1,
+    token: '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD',
+    source: '0xa3931d71877C0E7a3148CB7Eb4463524FEc27fbD',
+    fn: 'ssr',
+    label: 'SSR',
+    symbol: 'sUSDS',
+    asset: 'USDS',
+  },
   // stUSDS (Sky staking) stores its rate as `str`
-  { chainId: 1, token: '0x99CD4Ec3f88A45940936F469E4bB72A2A701EEB9', source: '0x99CD4Ec3f88A45940936F469E4bB72A2A701EEB9', fn: 'str', label: 'STR' },
+  {
+    chainId: 1,
+    token: '0x99CD4Ec3f88A45940936F469E4bB72A2A701EEB9',
+    source: '0x99CD4Ec3f88A45940936F469E4bB72A2A701EEB9',
+    fn: 'str',
+    label: 'STR',
+    symbol: 'stUSDS',
+    asset: 'USDS',
+  },
+  // sGHO (Aave Savings GHO, ERC-4626 behind a proxy) earns the Aave Savings Rate set by governance: `ratePerSecond` is
+  // targetRate (bps APR) / year in ray, 4.5 % APR on 16 Dec 2026
+  {
+    chainId: 1,
+    token: '0xE1753F2e00940cC31213dd92013cF019DFE4ca1d',
+    source: '0xE1753F2e00940cC31213dd92013cF019DFE4ca1d',
+    fn: 'ratePerSecond',
+    label: 'ASR',
+    symbol: 'sGHO',
+    asset: 'GHO',
+  },
 ]
 
 /**
