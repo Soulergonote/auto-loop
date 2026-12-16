@@ -300,3 +300,35 @@ export const distributorAbi = parseAbi([
   'function claim(address[] users, address[] tokens, uint256[] amounts, bytes32[][] proofs)',
   'function claimed(address user, address token) view returns (uint208 amount, uint48 timestamp, bytes32 merkleRoot)',
 ])
+
+/** Aave Governance v3 (A14): payloads of each network, the executors that run them, and the proposals voted on Ethereum. */
+export const aclProviderAbi = parseAbi(['function getACLAdmin() view returns (address)', 'function owner() view returns (address)'])
+
+export const payloadsControllerAbi = parseAbi([
+  'struct ExecutionAction { address target; bool withDelegateCall; uint8 accessLevel; uint256 value; string signature; bytes callData; }',
+  'struct Payload { address creator; uint8 maximumAccessLevelRequired; uint8 state; uint40 createdAt; uint40 queuedAt; uint40 executedAt; uint40 cancelledAt; uint40 expirationTime; uint40 delay; uint40 gracePeriod; ExecutionAction[] actions; }',
+  'function getPayloadsCount() view returns (uint40)',
+  'function getPayloadById(uint40 payloadId) view returns (Payload)',
+  'function getExecutorSettingsByAccessControl(uint8 accessControl) view returns ((address executor, uint40 delay))',
+])
+
+export const governanceExecutorAbi = parseAbi([
+  'function executeTransaction(address target, uint256 value, string signature, bytes data, bool withDelegatecall) payable returns (bytes)',
+])
+
+export const governanceAbi = parseAbi([
+  'struct PayloadRef { uint256 chain; uint8 accessLevel; address payloadsController; uint40 payloadId; }',
+  'struct Proposal { uint8 state; uint8 accessLevel; uint40 creationTime; uint24 votingDuration; uint40 votingActivationTime; uint40 queuingTime; uint40 cancelTimestamp; address creator; address votingPortal; bytes32 snapshotBlockHash; bytes32 ipfsHash; uint128 forVotes; uint128 againstVotes; uint256 cancellationFee; PayloadRef[] payloads; }',
+  'function getProposalsCount() view returns (uint256)',
+  'function getProposal(uint256 proposalId) view returns (Proposal)',
+])
+
+/** Edge (Chaos Labs) steward injectors: an update of the risk oracle waiting to be applied, and how to apply it. */
+export const stewardInjectorAbi = parseAbi([
+  'function checkUpkeep(bytes) view returns (bool upkeepNeeded, bytes performData)',
+  'function performUpkeep(bytes performData)',
+])
+
+export const multiSendAbi = parseAbi(['function multiSend(bytes transactions) payable'])
+
+export const aaveOracleAbi = parseAbi(['function getAssetPrice(address asset) view returns (uint256)'])
