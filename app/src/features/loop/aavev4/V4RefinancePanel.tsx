@@ -66,7 +66,7 @@ function holdings(o: Other): { coll: bigint; debt: bigint } {
 }
 
 /** « Refinancer »: the position moves, without a swap, between this spoke and another spoke, Aave v3 or Morpho. */
-export function V4RefinancePanel({ ctx }: { ctx: V4Ctx }) {
+export function V4RefinancePanel({ ctx, seedFrom }: { ctx: V4Ctx; seedFrom?: string }) {
   const { net, pair, state, sides, account } = ctx
   const C = pair.collateral
   const D = pair.debt
@@ -75,7 +75,8 @@ export function V4RefinancePanel({ ctx }: { ctx: V4Ctx }) {
   const user = state.user
   const tx = useTxAction<{ ok: boolean; text: string; hash?: Hash; details?: string[]; land?: Other }>()
   const { busy, setBusy, result, setResult, run } = tx
-  const [choice, setChoice] = useState<string>()
+  // a move from Positions starts on its Aave market (the routes' key: Aave v3 → this spoke)
+  const [choice, setChoice] = useState<string | undefined>(seedFrom && `aave-${seedFrom}-in`)
 
   // the same pair on the other spokes of these position managers
   const samePairs = useMemo(() => v4SamePairs(ctx.reserves, pair), [ctx.reserves, pair])

@@ -48,12 +48,28 @@ type Props = {
   onExecutor: (a: Address) => void
   common: ReactNode
   head: ReactNode
+  /** the asset to start on (A12 « Meilleur mouvement »), else the default below */
+  initialTarget?: Address
 }
 
 /** Yield of a collateral: Aave supply rate, the token's own yield and the headline Merkl supply reward. */
 const supplyYield = (r: Reserve) => r.supplyApy + (r.native?.apy ?? 0) + r.supplyRewardApr
 
-export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, account, aggregator, onDone, onShowPair, onExecutor, common, head }: Props) {
+export function SwapDebtPanel({
+  reserves,
+  emode,
+  tokens,
+  campaigns,
+  user,
+  account,
+  aggregator,
+  onDone,
+  onShowPair,
+  onExecutor,
+  common,
+  head,
+  initialTarget,
+}: Props) {
   const { market, collateral: C, debt: D } = reserves
   const all = useAllReserves(market, tokens)
   const withRewards = (r: Reserve): Reserve => ({ ...r, borrowRewardApr: headlineRewards(campaigns, r).borrow })
@@ -61,7 +77,7 @@ export function SwapDebtPanel({ reserves, emode, tokens, campaigns, user, accoun
   const targets = debtTargets(all.reserves ?? [], D.token.address, C.token.address, emode)
     .map(withRewards)
     .sort((a, b) => borrowCost(a) - borrowCost(b))
-  const [targetChoice, setTargetChoice] = useState<Address>()
+  const [targetChoice, setTargetChoice] = useState<Address | undefined>(initialTarget)
   // default: the cheapest asset of the same family as the current debt (a stablecoin for a stablecoin), else the cheapest
   const T = targets.find((t) => t.token.address === targetChoice) ?? targets.find((t) => isCorrelated(t, D)) ?? targets[0]
   const [part, setPart] = useState<(typeof PARTS)[number]>('100')
