@@ -12,6 +12,10 @@ describe('stableFamily (A18)', () => {
     expect(stableFamily('USDT0')).toBe('Tether')
     expect(stableFamily('usdc')).toBe('Circle')
     expect(stableFamily('fxSAVE')).toBe('f(x)')
+    expect(stableFamily('sfrxUSD')).toBe('Frax')
+    expect(stableFamily('scrvUSD')).toBe('Curve')
+    expect(stableFamily('USDtb')).toBe('Ethena')
+    expect(stableFamily('stkGHO')).toBe('GHO')
   })
 
   it('reads a PT as its underlying', () => {

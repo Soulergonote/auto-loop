@@ -93,6 +93,9 @@ const borrowRoomUsd = (r: SnapReserve) => {
   return Number(r.cashBase < cap ? r.cashBase : cap) / 1e8
 }
 const supplyRoomUsd = (r: SnapReserve) => Number(roomUnderCap(r.config.supplyCap, r.totalSupplyBase, r.price)) / 1e8
+/** a PT's Pendle pool, shared by the PT held and every loop on it: `perUsd` PT bought per dollar of capital */
+const pendleRoom = (chainId: number, pt: Address, depth: PtDepth | undefined, perUsd: number) =>
+  depth ? [{ key: `pendle:${depthKey(chainId, pt)}`, perUsd, roomUsd: ptCapacityUsd(depth, 1) }] : []
 
 type LoopPoint = {
   key: string
@@ -134,6 +137,7 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
           shares: [
             { key: `aave:${r.marketId}:${r.debt.token.address}:borrow`, perUsd: r.leverage - 1, roomUsd: borrowRoomUsd(r.debt) },
             { key: `aave:${r.marketId}:${r.collateral.token.address}:supply`, perUsd: r.leverage, roomUsd: supplyRoomUsd(r.collateral) },
+            ...pendleRoom(chainId, r.collateral.token.address, depth, r.leverage),
           ],
           label: `${r.collateral.token.symbol} / ${r.debt.token.symbol}`,
           place: marketPlace(snapshot.market),
@@ -171,6 +175,7 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
           capacityUsd: Math.min(r.capacityUsd, depth ? ptCapacityUsd(depth, r.leverage) : Infinity),
           costShare: 2 * (r.leverage - 1) * bps(defaultSlippage(r.pt ? 'pt' : 'stable')),
           liquidUsd: 0,
+          shares: pendleRoom(n.chain.id, r.market.collateral.address, depth, r.leverage),
           label: `${r.market.collateral.symbol} / ${r.market.loan.symbol}`,
           place: `Morpho · ${n.label}`,
           chainId: n.chain.id,
@@ -187,7 +192,8 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
     const C = r.collateral
     const D = r.debt
     // only what the Boucle can open: a spoke with known position managers, on a chain an aggregator quotes
-    if (!r.stable || !v4NetOfSpoke(C.chainId, C.spoke.address) || executorRouters(C.chainId).length === 0) continue
+    // a PT collateral is left out: the API gives neither its yield nor its maturity
+    if (!r.stable || r.nativeUnknown || !v4NetOfSpoke(C.chainId, C.spoke.address) || executorRouters(C.chainId).length === 0) continue
     const key = `loop:v4-${C.chainId}-${C.spoke.address}-${C.reserveId}-${D.reserveId}`
     out.push({
       key,
@@ -224,9 +230,13 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
   return out
 }
 
+/** what is opened in the Boucle: the leverage and, on Aave v3, the eMode the scan chose */
+const configOf = (p: LoopPoint) => `${p.base.leverage}:${p.base.open?.protocol === 'aave' ? p.base.open.emode : ''}`
+
 /**
  * Loops measured at every step of the ladder up to their capacity (past it the rates after the trade are unknown and
- * the scans fall back to today's); a line missing at one of those steps is not kept.
+ * the scans fall back to today's); a line missing at one of those steps is not kept. When a bigger amount makes the scan
+ * pick another eMode for the pair, the line stops at the last step it kept its own: the Boucle opens that one.
  */
 export function loopCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[] {
   const nowMs = o.nowMs ?? Date.now()
@@ -234,12 +244,13 @@ export function loopCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[
   const out: PlanCandidate[] = []
   for (const [key, first] of steps[0].points) {
     const within = steps.filter((s) => s.usd === 0 || s.usd <= first.base.capacityUsd)
-    const curve = within.flatMap((s) => {
-      const p = s.points.get(key)
-      return p ? [{ usd: s.usd, apy: p.apy }] : []
-    })
-    if (curve.length !== within.length) continue
-    out.push({ ...first.base, apyAt: interpolate(curve), apyToday: first.apy })
+    if (within.some((s) => !s.points.has(key))) continue
+    const same = within.findIndex((s) => configOf(s.points.get(key)!) !== configOf(first))
+    const kept = same < 0 ? within : within.slice(0, same)
+    const capacityUsd = same < 0 ? first.base.capacityUsd : Math.min(first.base.capacityUsd, kept[kept.length - 1].usd)
+    if (!(capacityUsd > 0)) continue
+    const curve = kept.map((s) => ({ usd: s.usd, apy: s.points.get(key)!.apy }))
+    out.push({ ...first.base, capacityUsd, apyAt: interpolate(curve), apyToday: first.apy })
   }
   return out
 }
@@ -263,6 +274,7 @@ export function ptCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[] 
       apyAt: () => apy,
       apyToday: apy,
       capacityUsd: ptCapacityUsd(depth, 1),
+      shares: pendleRoom(chainId, pt.pt, depth, 1),
       // held to maturity within the horizon: redeemed without a swap
       costShare: untilMaturity < 1 ? slip : 2 * slip,
       liquidUsd: 0,

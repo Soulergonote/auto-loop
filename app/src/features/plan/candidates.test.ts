@@ -129,6 +129,25 @@ describe('loopCandidates', () => {
     const fullYear = loopCandidates(src, { ...opts, horizonDays: 90 })[0]
     expect(loop.apyToday).toBeCloseTo(fullYear.apyToday * 0.5)
   })
+
+  it('shares a PT’s Pendle pool between the PT held and the loops on it', () => {
+    const usd3 = MORPHO_MARKETS.find((m) => m.collateral.symbol.startsWith('PT-USD3'))!
+    const pts = new Map([[usd3.collateral.address.toLowerCase(), ptInfo(usd3.collateral.address, NOW + 90 * DAY, 0.1)]])
+    const depths = new Map([[depthKey(1, usd3.collateral.address), { buyUsd: 800_000, sellUsd: 600_000 }]])
+    const src = sources({
+      snapshotData: [],
+      morphoNets: [{ chain: { id: 1 }, label: 'Ethereum' }],
+      morphoListData: [[usd3]],
+      morphoPts: [pts],
+      morphoMerklData: [[]],
+      depths,
+    })
+    const [loop] = loopCandidates(src, opts)
+    const [pt] = ptCandidates(src, opts)
+    const key = `pendle:${depthKey(1, usd3.collateral.address)}`
+    expect(loop.shares).toEqual([{ key, perUsd: loop.leverage, roomUsd: 600_000 }])
+    expect(pt.shares).toEqual([{ key, perUsd: 1, roomUsd: 600_000 }])
+  })
 })
 
 describe('ptCandidates', () => {

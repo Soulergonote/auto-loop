@@ -70,6 +70,13 @@ describe('allocate (A18)', () => {
     expect(usdOf(a, 'loop')).toBeCloseTo(80_000)
   })
 
+  it('keeps a small liquid line, the only place for the liquid share', () => {
+    const lending = flat('lending', 0.04, { kind: 'lending', liquidUsd: 1e6 })
+    const a = allocate([flat('loop', 0.12), lending], { ...base, amountUsd: 4_000, liquidShare: 0.1 })
+    expect(usdOf(a, 'lending')).toBeCloseTo(400)
+    expect(a.unplaced).toEqual([])
+  })
+
   it('keeps the liquid share in the wallet when nothing can be withdrawn at once', () => {
     const a = allocate([flat('loop', 0.12)], { ...base, liquidShare: 0.1 })
     expect(usdOf(a, 'loop')).toBeCloseTo(90_000)

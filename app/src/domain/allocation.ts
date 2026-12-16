@@ -5,7 +5,7 @@
  * with the next best by itself. A placement stops at its capacity, an issuer at its cap, a room several placements
  * share (the cash of a reserve two loops borrow from) once full; the liquid share is placed
  * first, only where it can be withdrawn at once. Lines too small to be worth an order are dropped and the split made
- * again without them. Pure, tested.
+ * again without them, except those that hold part of the liquid share. Pure, tested.
  */
 
 export type PlacementKind = 'loop' | 'pt' | 'savings' | 'lending'
@@ -167,8 +167,12 @@ export function allocate<C extends Candidate>(candidates: C[], opts: AllocationO
       o,
     )
     const lines = [...pass.placed].sort((a, b) => b[1].usd - a[1].usd)
-    const tooSmall = lines.filter(([, p]) => p.usd < minLine - 1e-6)
-    const tooMany = lines.filter(([, p]) => p.usd >= minLine - 1e-6).slice(maxLines)
+    // a line holding part of the liquid share stays: nothing else may take it
+    const tooSmall = lines.filter(([, p]) => p.usd < minLine - 1e-6 && p.liquidUsd === 0)
+    const tooMany = lines
+      .filter(([, p]) => p.usd >= minLine - 1e-6 || p.liquidUsd > 0)
+      .slice(maxLines)
+      .filter(([, p]) => p.liquidUsd === 0)
     // the smallest lines first, a few at a time, so that the freed capital finds the next best place
     const out = tooSmall.length > 0 ? tooSmall.slice(-Math.max(1, Math.ceil(tooSmall.length / 2))) : tooMany.slice(-1)
     if (out.length === 0) break

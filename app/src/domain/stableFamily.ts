@@ -7,7 +7,7 @@
 
 /** issuer → symbols (compared without case), the base first */
 const FAMILIES: Record<string, string[]> = {
-  Ethena: ['USDe', 'sUSDe', 'eUSDe'],
+  Ethena: ['USDe', 'sUSDe', 'eUSDe', 'USDtb'],
   Sky: ['USDS', 'sUSDS', 'stUSDS', 'DAI', 'sDAI'],
   GHO: ['GHO', 'sGHO', 'stkGHO'],
   Maple: ['syrupUSDC', 'syrupUSDT', 'syrupUSDG'],
@@ -16,6 +16,8 @@ const FAMILIES: Record<string, string[]> = {
   Reservoir: ['rUSD', 'srUSD', 'wsrUSD'],
   Avant: ['avUSD', 'savUSD'],
   'f(x)': ['fxUSD', 'fxSAVE'],
+  Frax: ['frxUSD', 'sfrxUSD', 'FRAX', 'sFRAX'],
+  Curve: ['crvUSD', 'scrvUSD'],
 }
 
 const BY_SYMBOL = new Map(Object.entries(FAMILIES).flatMap(([family, symbols]) => symbols.map((s) => [s.toLowerCase(), family] as const)))
@@ -28,6 +30,11 @@ export function stableFamily(symbol: string): string {
   const base = ptUnderlying(symbol.trim())
   const known = BY_SYMBOL.get(base.toLowerCase())
   if (known) return known
+  // a staking prefix before a known base, whatever its case (sfrxUSD), then before a capital letter (sUSDai)
+  for (const prefix of ['stk', 'st', 's']) {
+    const rest = base.slice(prefix.length)
+    if (base.toLowerCase().startsWith(prefix) && BY_SYMBOL.has(rest.toLowerCase())) return BY_SYMBOL.get(rest.toLowerCase())!
+  }
   const unstaked = base.replace(/^(stk|st|s)(?=[A-Z])/, '')
   // the same issuer spelled with another case (« USDai », « PT-USDAI-… ») is one family
   return BY_SYMBOL.get(unstaked.toLowerCase()) ?? unstaked.toUpperCase()
