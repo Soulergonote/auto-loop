@@ -15,6 +15,7 @@ const FAMILIES: Record<string, string[]> = {
   Circle: ['USDC', 'USDC.e', 'USDbC'],
   Reservoir: ['rUSD', 'srUSD', 'wsrUSD'],
   Avant: ['avUSD', 'savUSD'],
+  'f(x)': ['fxUSD', 'fxSAVE'],
 }
 
 const BY_SYMBOL = new Map(Object.entries(FAMILIES).flatMap(([family, symbols]) => symbols.map((s) => [s.toLowerCase(), family] as const)))

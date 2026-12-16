@@ -11,6 +11,7 @@ describe('stableFamily (A18)', () => {
     expect(stableFamily('syrupUSDC')).toBe('Maple')
     expect(stableFamily('USDT0')).toBe('Tether')
     expect(stableFamily('usdc')).toBe('Circle')
+    expect(stableFamily('fxSAVE')).toBe('f(x)')
   })
 
   it('reads a PT as its underlying', () => {

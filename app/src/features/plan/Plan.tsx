@@ -136,19 +136,18 @@ export function Plan({
           Pour un montant en dollars, la répartition qui rapporte le plus sur l’horizon entre boucles stables, PT, épargne et prêt simple, avec un plafond par
           émetteur et une part retirable tout de suite. Rien n’est signé ici : chaque boucle s’ouvre dans la Boucle, déjà remplie.
         </p>
+        <div className="scan-inputs">
+          <input
+            type="text"
+            inputMode="decimal"
+            className="scan-amount"
+            aria-label="Montant à placer en dollars"
+            placeholder="Montant en $ (ex. 250k)"
+            value={prefs.amount}
+            onChange={(e) => set('amount')(e.target.value)}
+          />
+        </div>
         <div className="scan-filters">
-          <label className="field">
-            <span>Montant</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              className="scan-amount"
-              aria-label="Montant à placer en dollars"
-              placeholder="Montant en $ (ex. 250k)"
-              value={prefs.amount}
-              onChange={(e) => set('amount')(e.target.value)}
-            />
-          </label>
           <Picker
             label="Réseau"
             value={String(chain)}
@@ -186,7 +185,7 @@ export function Plan({
           <p className="muted">Saisir un montant pour obtenir un plan.</p>
         </Card>
       ) : (
-        <Card title={`Plan pour ${fmtDollars(amountUsd)}`} aside={status && <span className="scan-status">{status}</span>}>
+        <Card title={`Plan pour ${fmtDollars(amountUsd, true)}`} aside={status && <span className="scan-status">{status}</span>}>
           {failed.length > 0 && loading === 0 && (
             <Notice>
               <span>Illisible depuis ce navigateur : {failed.join(', ')}. Le plan se fait sans ces marchés.</span>
@@ -227,15 +226,19 @@ export function Plan({
                 tone={plan.apy > 0 ? 'good' : undefined}
                 sub="sur tout le montant"
               />
-              <Metric label="Gain sur un an" value={plan.lines.length > 0 || loading === 0 ? fmtDollars(plan.gainYearUsd) : undefined} sub="aux taux du jour" />
+              <Metric
+                label="Gain sur un an"
+                value={plan.lines.length > 0 || loading === 0 ? fmtDollars(plan.gainYearUsd, true) : undefined}
+                sub="aux taux du jour"
+              />
               <Metric
                 label="Coûts estimés"
-                value={plan.lines.length > 0 || loading === 0 ? fmtDollars(plan.costUsd) : undefined}
+                value={plan.lines.length > 0 || loading === 0 ? fmtDollars(plan.costUsd, true) : undefined}
                 sub={plan.paybackDays !== undefined ? `remboursés en ${fmtDays(Math.max(1, Math.ceil(plan.paybackDays)))}` : 'entrée et sortie'}
               />
               <Metric
                 label="Non placé"
-                value={plan.lines.length > 0 || loading === 0 ? fmtDollars(unplacedUsd) : undefined}
+                value={plan.lines.length > 0 || loading === 0 ? (unplacedUsd > 0 ? fmtDollars(unplacedUsd, true) : '0 $') : undefined}
                 tone={unplacedUsd > 0 ? 'warn' : undefined}
                 sub={unplacedUsd > 0 ? fmtPct(unplacedUsd / amountUsd, 0) + ' du montant' : 'tout est placé'}
               />
