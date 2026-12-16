@@ -20,7 +20,9 @@ import { PositionHistory } from './PositionHistory'
 import { PositionCard } from './PositionCard'
 import { HfProjection } from './HfProjection'
 import { thresholdOf } from '../../domain/positionBar'
-import { HfTargetBlock } from './HfTarget'
+import { HfTargetBlock, useHfTarget } from './HfTarget'
+import { BestMove } from './BestMove'
+import type { MoveOpen } from './bestMoves'
 import { aaveHistory } from './history'
 import type { MorphoTab } from '../loop/morpho/MorphoView'
 import type { MorphoMarket } from '../../protocols/morpho/markets'
@@ -60,7 +62,7 @@ export function Positions({
 }: {
   account?: Address
   onManage: (p: Pick) => void
-  onManageMorpho: (m: MorphoMarket, tab?: MorphoTab, leverage?: number, opts?: { amount?: string; target?: number }) => void
+  onManageMorpho: (m: MorphoMarket, tab?: MorphoTab, leverage?: number, opts?: { amount?: string; target?: number; from?: string }) => void
   onManageV4: (p: Omit<V4Seed, 'nonce'>) => void
   onScan: () => void
   /** called once the connected wallet is read on every network and holds nothing (arrival on the app) */
@@ -241,6 +243,8 @@ export function Positions({
           {...x}
           user={user!}
           onManage={onManage}
+          onManageMorpho={onManageMorpho}
+          onManageV4={onManageV4}
           // rewards are claimed by the connected wallet only, not for an address typed in read-only
           canReinvest={!!account && user === account && claim.some((c) => c.chain.id === x.market.chain.id && c.balances.some((b) => b.claimable > 0))}
         />
@@ -316,9 +320,17 @@ function MarketPosition({
   summary: s,
   correlated,
   onManage,
+  onManageMorpho,
+  onManageV4,
   canReinvest,
   user,
-}: Open & { onManage: (p: Pick) => void; canReinvest: boolean; user: Address }) {
+}: Open & {
+  onManage: (p: Pick) => void
+  onManageMorpho: (m: MorphoMarket, tab?: MorphoTab, leverage?: number, opts?: { from?: string }) => void
+  onManageV4: (p: Omit<V4Seed, 'nonce'>) => void
+  canReinvest: boolean
+  user: Address
+}) {
   const { holdings, healthFactor, eModeCategory } = position
   const emode = snapshot.emodes.find((c) => c.id === eModeCategory)
   const collateral = biggest(holdings, 'suppliedBase')
@@ -346,6 +358,25 @@ function MarketPosition({
   )
   const nowPrices = new Map(snapshot.reserves.map((r) => [r.token.address.toLowerCase(), Number(r.price) / 1e8]))
   const warnings = (pt && (isExpired(pt) || ptDays! < 14) ? 1 : 0) + s.endingSoon.length + excluded.length
+  const hfId = `aave:${market.id}:${collateral.reserve.token.address}:${debt.reserve.token.address}`.toLowerCase()
+  const hfTarget = useHfTarget(hfId)
+  // A12: a move opens its tab, prefilled (Boucle for this pair, or « Refinancer » of the Morpho market / v4 pair)
+  const openMove = (o: MoveOpen) => {
+    if (o.venue === 'morpho') return onManageMorpho(o.market, 'refinance', undefined, { from: market.id })
+    if (o.venue === 'v4')
+      return onManageV4({ chainId: o.chainId, spoke: o.spoke, collateralId: o.collateralId, debtId: o.debtId, tab: 'refinance', from: market.id })
+    onManage({
+      marketId: market.id,
+      collateral: collateral.reserve.token.address,
+      debt: debt.reserve.token.address,
+      emode: eModeCategory,
+      leverage: o.leverage ?? s.leverage,
+      // « Ouvrir / augmenter » without new capital, like « Ramener à HF cible »
+      ...(o.tab === 'open' ? { amount: '0' } : { tab: o.tab }),
+      target: o.target,
+      targetEMode: o.emode,
+    })
+  }
   return (
     <PositionCard
       title={
@@ -418,7 +449,8 @@ function MarketPosition({
       )}
       {s.debtBase > 0n && (
         <HfTargetBlock
-          id={`aave:${market.id}:${collateral.reserve.token.address}:${debt.reserve.token.address}`.toLowerCase()}
+          id={hfId}
+          state={hfTarget}
           position={{ collateralBase: s.collateralBase, debtBase: s.debtBase, healthFactor, correlated }}
           onRebalance={(r) =>
             onManage({
@@ -431,6 +463,19 @@ function MarketPosition({
               ...(r.direction === 'down' ? { tab: 'close' as const } : { amount: '0' }),
             })
           }
+        />
+      )}
+      {s.debtBase > 0n && (
+        <BestMove
+          market={market}
+          snapshot={snapshot}
+          holdings={holdings}
+          healthFactor={healthFactor}
+          eModeCategory={eModeCategory}
+          campaigns={campaigns}
+          correlated={correlated}
+          hfTarget={hfTarget.target}
+          onOpen={openMove}
         />
       )}
       {pt && isExpired(pt) && (

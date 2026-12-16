@@ -46,8 +46,20 @@ export function useHfTarget(id: string) {
 type Position = { collateralBase: bigint; debtBase: bigint; healthFactor: number; correlated: boolean }
 
 /** Banner with the move back to the target (when out of band) and the fold to choose the target. */
-export function HfTargetBlock({ id, position, onRebalance }: { id: string; position: Position; onRebalance: (r: Rebalance) => void }) {
-  const { target, setTarget } = useHfTarget(id)
+export function HfTargetBlock({
+  id,
+  position,
+  onRebalance,
+  state,
+}: {
+  id: string
+  position: Position
+  onRebalance: (r: Rebalance) => void
+  /** the target as the card holds it, when another block of the card reads it too (A12) */
+  state?: ReturnType<typeof useHfTarget>
+}) {
+  const own = useHfTarget(id)
+  const { target, setTarget } = state ?? own
   const r = rebalanceFor(position, target)
   const options = hfTargetsFor(position.correlated)
   // in the red zone the banner is red and says why (it replaces the card's own liquidation warning)
