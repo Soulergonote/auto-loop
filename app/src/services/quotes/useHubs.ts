@@ -5,8 +5,8 @@
  */
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { MARKETS, getMarket, hubTokens, type Token } from '../../../config'
-import { loadSnapshot } from '../../../protocols/aave/snapshot'
+import { MARKETS, getMarket, hubTokens, type Token } from '../../config'
+import { loadSnapshot } from '../../protocols/aave/snapshot'
 
 const EMPTY: Token[] = []
 

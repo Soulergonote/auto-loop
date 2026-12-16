@@ -19,6 +19,10 @@ import { HfTargetBlock } from './HfTarget'
 import { Place } from '../../ui/Logo'
 import type { PortfolioPart } from '../../domain/portfolio'
 import type { MorphoTotals } from './MorphoPositions'
+import { ExitFold, ExitTag, useExitTracking } from './ExitTracking'
+import { useSavedExecutors } from './useSavedExecutors'
+import { useHubs } from '../../services/quotes/useHubs'
+import { v4ExitTarget } from './exitTargets'
 
 /** A position under a cent's worth is leftover dust. */
 const DUST_USD = 1_000_000n
@@ -112,6 +116,10 @@ function V4Position({ position: p, summary: s, onManage }: { position: V4SpokePo
     C && D && onManage({ chainId: p.chainId, spoke: p.spoke.address, collateralId: C.reserve.reserveId, debtId: D.reserve.reserveId, tab, leverage, ...opts })
   const single = supplies.length === 1 && debts.length === 1
   const unmarked = supplies.some((h) => !h.collateral && h.reserve.collateralFactor > 0) && levered
+  // A13: the share closable today, measured with the quotes « Fermer » would get
+  const local = useSavedExecutors()
+  const hubs = useHubs(p.chainId, levered)
+  const exit = useExitTracking(levered ? v4ExitTarget(p, hubs, local) : undefined)
   return (
     <PositionCard
       title={
@@ -128,6 +136,7 @@ function V4Position({ position: p, summary: s, onManage }: { position: V4SpokePo
         <>
           <Tag>spoke {p.spoke.name}</Tag>
           {s.threshold > 0 && <Tag>seuil {fmtLltv(s.threshold)}</Tag>}
+          <ExitTag exit={exit} />
         </>
       }
       warnings={unmarked ? 1 : 0}
@@ -182,6 +191,7 @@ function V4Position({ position: p, summary: s, onManage }: { position: V4SpokePo
       {unmarked && (
         <Notice>Un dépôt de ce spoke n’est pas marqué comme collatéral : il ne garantit pas la dette et ne compte pas dans le health factor.</Notice>
       )}
+      <ExitFold exit={exit} />
       <Fold
         title="Actifs"
         value={`${supplies.map((h) => h.reserve.token.symbol).join(', ') || '—'} déposé · ${debts.map((h) => h.reserve.token.symbol).join(', ') || 'rien'} emprunté`}

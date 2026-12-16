@@ -28,6 +28,9 @@ import { shares, totalGain, type GainState, type PortfolioPart } from '../../dom
 import { GainReport } from './gainReport'
 import { Shares } from '../../ui/Shares'
 import { Place } from '../../ui/Logo'
+import { ExitFold, ExitTag, useExitTracking } from './ExitTracking'
+import { aaveExitTarget } from './exitTargets'
+import { useSavedExecutors } from './useSavedExecutors'
 
 const READABLE = MARKETS.filter((m) => !m.soon)
 /** Totals of the protocols listed under the Aave v3 cards, as one; undefined until each has reported. */
@@ -346,6 +349,9 @@ function MarketPosition({
   )
   const nowPrices = new Map(snapshot.reserves.map((r) => [r.token.address.toLowerCase(), Number(r.price) / 1e8]))
   const warnings = (pt && (isExpired(pt) || ptDays! < 14) ? 1 : 0) + s.endingSoon.length + excluded.length
+  // A13: the share closable today, measured with the quotes « Fermer » would get
+  const local = useSavedExecutors()
+  const exit = useExitTracking(s.debtBase > 0n ? aaveExitTarget(market, snapshot, holdings, local) : undefined)
   return (
     <PositionCard
       title={
@@ -363,6 +369,7 @@ function MarketPosition({
         <>
           {emode && <Tag>eMode {emode.label}</Tag>}
           {pt && ptDays !== undefined && <Tag tone={ptTone === 'warn' || ptTone === 'bad' ? 'warn' : undefined}>PT · {fmtMaturity(pt.expiry)}</Tag>}
+          <ExitTag exit={exit} />
         </>
       }
       warnings={warnings}
@@ -457,6 +464,7 @@ function MarketPosition({
         </Notice>
       ))}
       {!campaigns && <p className="muted small">Merkl indisponible : APY sans bonus.</p>}
+      <ExitFold exit={exit} />
       <Fold title="Actifs" value={holdings.map((h) => `${h.reserve.token.symbol} ${h.suppliedBase > 0n ? 'déposé' : 'emprunté'}`).join(' · ')}>
         <table className="reserves cards">
           <thead>

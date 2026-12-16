@@ -11,7 +11,7 @@ import { collateralInLoan, morphoLeverage, repayForMorphoLeverage } from '../../
 import type { QuoteRequest } from '../../../services/quotes/quotes'
 import { useQuote } from '../../../services/quotes/useQuote'
 import { useDebounced } from '../../../ui/useDebounced'
-import { useHubs } from './useHubs'
+import { useHubs } from '../../../services/quotes/useHubs'
 
 export function useCloseSizing(p: {
   /** the position, in token units, and the oracle price of the collateral in the debt token (Morpho's scale) */

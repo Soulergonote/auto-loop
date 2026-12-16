@@ -25,7 +25,7 @@ import { Banners, Card, Fold, LeverageSlider, LoopLayout, QuoteCompare, Metric, 
 import { type SlippageBps, pairKind, reserveAsset, useSlippage } from '../../../domain/slippage'
 import { signBlocker } from '../shared/signing'
 import { HubNote, SettingsFold, SlippageField, StepsFold } from '../shared/folds'
-import { useHubs } from '../shared/useHubs'
+import { useHubs } from '../../../services/quotes/useHubs'
 
 type Props = {
   reserves: Reserves

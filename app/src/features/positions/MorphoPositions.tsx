@@ -32,6 +32,10 @@ import { HfTargetBlock } from './HfTarget'
 import { morphoHistory } from './history'
 import { Place } from '../../ui/Logo'
 import type { PortfolioPart } from '../../domain/portfolio'
+import { ExitFold, ExitTag, useExitTracking } from './ExitTracking'
+import { useSavedExecutors } from './useSavedExecutors'
+import { useHubs } from '../../services/quotes/useHubs'
+import { morphoExitTarget } from './exitTargets'
 
 const CHAIN_IDS = MORPHO_NETWORKS.map((n) => n.chain.id)
 /** Collateral under a cent's worth is leftover dust, not a position. */
@@ -230,6 +234,10 @@ function MorphoPosition({
     [m.loan.address.toLowerCase(), unitUsd(sides.loan, m.loan.decimals)],
   ])
   const warnings = (pt && (isExpired(pt) || ptDays! < 14) ? 1 : 0) + (u.authorized ? 1 : 0)
+  // A13: the share closable today, measured with the quotes « Fermer » would get
+  const local = useSavedExecutors()
+  const hubs = useHubs(m.chainId, u.debt > 0n)
+  const exit = useExitTracking(morphoExitTarget(m, state.price, u.debt, hubs, local))
   return (
     <PositionCard
       title={
@@ -251,6 +259,7 @@ function MorphoPosition({
         <>
           <Tag>LLTV {fmtLltv(m.lltv)}</Tag>
           {pt && <Tag tone={ptTone === 'warn' || ptTone === 'bad' ? 'warn' : undefined}>PT · {fmtMaturity(pt.expiry)}</Tag>}
+          <ExitTag exit={exit} />
         </>
       }
       warnings={warnings}
@@ -319,6 +328,7 @@ function MorphoPosition({
         </Notice>
       )}
       {u.authorized && <Notice tone="bad">Le contrat Auto-loop reste autorisé sur ce compte Morpho : retirer l’autorisation depuis l’écran Boucle.</Notice>}
+      <ExitFold exit={exit} />
       <Fold title="Actifs" value={`${m.collateral.symbol} déposé · ${m.loan.symbol} emprunté`}>
         <table className="reserves cards">
           <thead>
