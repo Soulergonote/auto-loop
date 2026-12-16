@@ -62,6 +62,7 @@ import { scanMarket, type ScanRow } from '../features/scanner/aaveScan'
 import { BEST_MIN_CAPACITY, bestPair, loadScanner, savePair, savedPair } from '../features/scanner/prefs'
 
 import { WalletButton } from './WalletButton'
+import { PreviewBanner } from './PreviewBanner'
 import { SigningRecap } from '../ui/SigningRecap'
 import { TokenSelect } from '../features/loop/shared/TokenSelect'
 import { AaveView, type Seed } from '../features/loop/aave/AaveView'
@@ -515,6 +516,7 @@ export function App() {
 
   return (
     <div className="page">
+      <PreviewBanner />
       <header className="top">
         <AppLogo />
         <WalletButton market={morpho ? morphoNet : v4 ? v4Net : market} />

@@ -1,0 +1,107 @@
+name: Aperçu par PR
+
+# Each pull request of this repository gets its own copy of the app at https://<owner>.github.io/auto-loop/pr-<N>/,
+# on github.io itself (the Merkl and Pendle APIs allow CORS only from there). The built copy is kept on the
+# `previews` branch; pages.yml (triggered when this workflow ends) publishes the site with every pr-<N>/ folder.
+# Pull requests from forks get nothing: no secret, no write access.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_PREVIEW_PR: ${{ github.event.pull_request.number }}
+          VITE_PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+          # same as the real site: public by design (free key), never given to a fork (see the job's `if`)
+          VITE_ONEINCH_API_KEY: ${{ secrets.ONEINCH_API_KEY }}
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        with:
+          name: preview
+          path: app/dist
+          retention-days: 1
+
+  # writes to the `previews` branch and comments on the PR; runs none of the pull request's code
+  publish:
+    needs: build
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && (needs.build.result == 'success' || github.event.action == 'closed') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      N: ${{ github.event.pull_request.number }}
+      SHA: ${{ github.event.pull_request.head.sha }}
+      CLOSED: ${{ github.event.action == 'closed' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: README.md
+      - if: github.event.action != 'closed'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview
+          path: ${{ runner.temp }}/build
+      - name: Branche previews
+        env:
+          DIR: ${{ runner.temp }}/previews
+          BUILD: ${{ runner.temp }}/build
+        run: |
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch --depth=1 origin previews:previews; then git worktree add "$DIR" previews; else git worktree add --orphan -b previews "$DIR"; fi
+          cd "$DIR"
+          # several pull requests can publish at once: each touches only its own folder, so a rebase always applies
+          for try in 1 2 3 4 5; do
+            rm -rf "pr-$N"
+            if [ "$CLOSED" != true ]; then cp -r "$BUILD" "pr-$N"; fi
+            git add -A .
+            if git diff --cached --quiet; then exit 0; fi
+            if [ "$CLOSED" = true ]; then msg="Aperçu PR #$N supprimé"; else msg="Aperçu PR #$N (${SHA:0:7})"; fi
+            git commit -q -m "$msg"
+            if git push origin previews; then exit 0; fi
+            git fetch --depth=1 origin previews && git reset -q --hard FETCH_HEAD
+            sleep $((try * 3))
+          done
+          exit 1
+      - name: Commentaire sur la PR
+        run: |
+          owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
+          url="https://$owner.github.io/${{ github.event.repository.name }}/pr-$N/"
+          marker='<!-- apercu-pr -->'
+          if [ "$CLOSED" = true ]; then
+            body="$marker"$'\n'"Aperçu supprimé (PR fermée)."
+          else
+            body="$marker"$'\n'"**Aperçu de cette PR :** $url"$'\n\n'"Commit ${SHA:0:7}. En ligne d’ici quelques minutes, quand « Déployer l'app sur GitHub Pages » a fini."
+          fi
+          id=$(gh api "repos/${{ github.repository }}/issues/$N/comments?per_page=100" --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -f body="$body" > /dev/null
+          elif [ "$CLOSED" != true ]; then
+            gh api "repos/${{ github.repository }}/issues/$N/comments" -f body="$body" > /dev/null
+          fi
