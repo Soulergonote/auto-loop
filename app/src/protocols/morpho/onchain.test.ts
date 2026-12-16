@@ -25,6 +25,7 @@ const row = (over: Partial<OnchainRow> = {}): OnchainRow => ({
   totalBorrowAssets: 150_000n * 10n ** 6n,
   price: 3n * 10n ** 23n,
   borrowRate: 1_585_489_599n, // ~5 % a year
+  fee: 10n ** 17n, // 10 %
   ...over,
 })
 
@@ -61,8 +62,15 @@ describe('buildOnchainMarkets', () => {
     expect(m.borrowUsd).toBeCloseTo(150_000)
     expect(m.utilization).toBeCloseTo(0.75)
     expect(m.borrowApy).toBeCloseTo(0.0513, 3)
+    // suppliers: 5 % x 75 % used x 90 % after the fee, compounded
+    expect(m.supplyApy).toBeCloseTo(Math.expm1(0.05 * 0.75 * 0.9), 4)
     // ranked by the least collateral its debt needs
     expect(marketSizeUsd(m)).toBeCloseTo(150_000 / 0.86)
+  })
+  it('leaves the supply rate out when the fee was not read, 0 on an empty market', () => {
+    const usd = new Map([[`146:${USDC.toLowerCase()}`, 1]])
+    expect(buildOnchainMarkets(146, [row({ fee: undefined })], tokens, usd, { fromLogs: true })[0].supplyApy).toBeUndefined()
+    expect(buildOnchainMarkets(146, [row({ totalBorrowAssets: 0n, listed: true })], tokens, usd)[0].supplyApy).toBe(0)
   })
   it('prefers DefiLlama’s collateral price to the oracle’s', () => {
     const usd = new Map([
