@@ -68,7 +68,8 @@ export type Allocation<C extends Candidate = Candidate> = {
 
 export const DEFAULT_STEPS = 200
 export const DEFAULT_MAX_LINES = 8
-export const minLineFor = (amountUsd: number) => Math.max(500, amountUsd * 0.02)
+/** the larger of 500 $ and 2 % of the amount, never more than the amount itself */
+export const minLineFor = (amountUsd: number) => Math.min(amountUsd, Math.max(500, amountUsd * 0.02))
 
 /** Linear between the measured points (sorted or not), flat past the ends: the APY of a loop between the amounts it was scanned at. */
 export function interpolate(points: { usd: number; apy: number }[]): (usd: number) => number {
@@ -127,7 +128,7 @@ function split(candidates: Candidate[], o: Required<Omit<AllocationOptions, 'min
       }
       if (!best) {
         const usd = (slices - i) * slice
-        unplaced.push({ usd, reason: liquid ? 'noLiquid' : open ? 'unprofitable' : 'full' })
+        unplaced.push({ usd, reason: liquid ? 'noLiquid' : open || candidates.length === 0 ? 'unprofitable' : 'full' })
         return
       }
       const was = at(best)

@@ -93,11 +93,18 @@ describe('allocate (A18)', () => {
     expect(a.lines).toEqual([])
     expect(a.unplaced).toEqual([{ reason: 'unprofitable', usd: expect.closeTo(100_000) }])
     expect(a.apy).toBe(0)
+    expect(allocate([], base).unplaced).toEqual([{ reason: 'unprofitable', usd: expect.closeTo(100_000) }])
+  })
+
+  it('places a small amount in one line', () => {
+    const a = allocate([flat('a', 0.05)], { ...base, amountUsd: 200 })
+    expect(a.lines.map((l) => l.usd)).toEqual([expect.closeTo(200)])
   })
 
   it('drops the lines under the minimum and places their capital elsewhere', () => {
     expect(minLineFor(10_000)).toBe(500)
     expect(minLineFor(100_000)).toBe(2_000)
+    expect(minLineFor(200)).toBe(200)
     // the best line only takes 1 000 $: too small for a 100 000 $ plan
     const a = allocate([flat('tiny', 0.2, { capacityUsd: 1_000 }), flat('big', 0.05)], base)
     expect(a.lines.map((l) => l.candidate.key)).toEqual(['big'])
