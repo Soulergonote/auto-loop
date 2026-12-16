@@ -122,7 +122,7 @@ export function BestMove({
   const nativeUsd = native && Number(snapshot.reserves.find((r) => r.token.address === native.address)?.price ?? 0n) / 1e8
 
   const { ranked, excluded, equityUsd } = useMemo(() => {
-    const input = { snapshot, holdings, healthFactor, eModeCategory, campaigns, hfTarget }
+    const input = { snapshot, holdings, healthFactor, eModeCategory, campaigns, hfTarget, correlated, swaps: market.executorVersion !== 1 }
     const sets = [
       aaveMoves(input),
       morphoMarkets.data ? morphoRefinances(input, morphoMarkets.data, morphoCampaigns.data) : undefined,
@@ -144,6 +144,8 @@ export function BestMove({
   }, [
     snapshot,
     holdings,
+    correlated,
+    market.executorVersion,
     healthFactor,
     eModeCategory,
     campaigns,

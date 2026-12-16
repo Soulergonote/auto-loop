@@ -22,7 +22,7 @@ import { HfProjection } from './HfProjection'
 import { thresholdOf } from '../../domain/positionBar'
 import { HfTargetBlock, useHfTarget } from './HfTarget'
 import { BestMove } from './BestMove'
-import type { MoveOpen } from './bestMoves'
+import { mainPair, type MoveOpen } from './bestMoves'
 import { aaveHistory } from './history'
 import type { MorphoTab } from '../loop/morpho/MorphoView'
 import type { MorphoMarket } from '../../protocols/morpho/markets'
@@ -365,10 +365,12 @@ function MarketPosition({
     if (o.venue === 'morpho') return onManageMorpho(o.market, 'refinance', undefined, { from: market.id })
     if (o.venue === 'v4')
       return onManageV4({ chainId: o.chainId, spoke: o.spoke, collateralId: o.collateralId, debtId: o.debtId, tab: 'refinance', from: market.id })
+    // the pair the moves were priced on (supplies not used as collateral left out), as the tabs will work on it
+    const pair = mainPair(holdings)
     onManage({
       marketId: market.id,
-      collateral: collateral.reserve.token.address,
-      debt: debt.reserve.token.address,
+      collateral: (pair.collateral ?? collateral).reserve.token.address,
+      debt: (pair.debt ?? debt).reserve.token.address,
       emode: eModeCategory,
       leverage: o.leverage ?? s.leverage,
       // « Ouvrir / augmenter » without new capital, like « Ramener à HF cible »

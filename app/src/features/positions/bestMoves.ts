@@ -69,6 +69,10 @@ export type AavePositionInput = {
   campaigns?: Campaign[]
   /** the health factor target chosen on the card, if any */
   hfTarget?: number
+  /** whether the card counts the pair as correlated (its health factor bands); default: from the main pair */
+  correlated?: boolean
+  /** false when the market's contract cannot change a collateral or a debt (a v1 executor) */
+  swaps?: boolean
   nowMs?: number
 }
 
@@ -158,9 +162,14 @@ export function aaveMoves(input: AavePositionInput): MoveSet {
   const kindOf = (a: SnapReserve, b: SnapReserve) => pairKind(reserveAsset(a), reserveAsset(b), { pt: !!a.pt || !!b.pt })
 
   // another debt: the same value borrowed in another asset, the old one repaid (Boucle « Changer de dette »)
+  const v1 = input.swaps === false
   for (const T of debtTargets(snapshot.reserves, D.reserve.token.address, C.reserve.token.address, category)) {
     const label = T.token.symbol
     if (T.price <= 0n) continue
+    if (v1) {
+      out.excluded.push({ kind: 'debt', label, reason: 'contrat v1 (à mettre à jour)' })
+      continue
+    }
     if (aaveBorrowRoomBase(T) < D.borrowedBase) {
       out.excluded.push({ kind: 'debt', label, reason: 'liquidité insuffisante' })
       continue
@@ -187,6 +196,10 @@ export function aaveMoves(input: AavePositionInput): MoveSet {
   for (const T of swapTargets(snapshot.reserves, C.reserve.token.address, D.reserve.token.address, category)) {
     const label = T.token.symbol
     if (T.price <= 0n || !ptOk(T, nowMs)) continue
+    if (v1) {
+      out.excluded.push({ kind: 'collateral', label, reason: 'contrat v1 (à mettre à jour)' })
+      continue
+    }
     const room = aaveSupplyRoomBase(T)
     if (room !== undefined && room < C.suppliedBase) {
       out.excluded.push({ kind: 'collateral', label, reason: 'plafond de dépôt atteint' })
@@ -245,7 +258,10 @@ export function aaveMoves(input: AavePositionInput): MoveSet {
   // back to the health factor target chosen on the card when out of its band, else to the safety target once out of
   // the green zone: the move the card's « Ramener à » button offers
   const collateralTotal = holdings.reduce((s, h) => s + h.suppliedBase, 0n)
-  const r = rebalanceFor({ collateralBase: collateralTotal, debtBase: debtTotal, healthFactor, correlated: isCorrelated(C.reserve, D.reserve) }, input.hfTarget)
+  const r = rebalanceFor(
+    { collateralBase: collateralTotal, debtBase: debtTotal, healthFactor, correlated: input.correlated ?? isCorrelated(C.reserve, D.reserve) },
+    input.hfTarget,
+  )
   if (r) {
     const delta = r.direction === 'up' ? r.debtChangeBase : -r.debtChangeBase
     const after = holdingsAfter(holdings, snapshot.reserves, [

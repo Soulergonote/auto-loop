@@ -140,6 +140,13 @@ describe('moves inside the pool', () => {
     expect(m.gasUnits).toBe(GAS_UNITS.close)
   })
 
+  it('keeps a v1 contract’s market to the moves it can do, and says why', () => {
+    const v1 = aaveMoves(input({ swaps: false }))
+    expect(v1.candidates.some((c) => c.kind === 'debt' || c.kind === 'collateral')).toBe(false)
+    expect(v1.excluded).toContainEqual({ kind: 'debt', label: 'USDT', reason: 'contrat v1 (à mettre à jour)' })
+    expect(find(v1, 'emode-2')).toBeDefined()
+  })
+
   it('has nothing to offer a position without debt', () => {
     expect(aaveMoves(input({ holdings: [hold(usde, 1000, 0)] })).candidates).toEqual([])
   })
