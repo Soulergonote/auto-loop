@@ -49,6 +49,9 @@ export const fmtPct = (x: number, digits = 2) => (Number.isFinite(x) ? `${num(x 
 /** Health factor: 2 fixed decimals, ∞ without debt. */
 export const fmtHf = (x: number) => (Number.isFinite(x) ? num(x, 2, 2) : '∞')
 
+/** Health factor with 3 decimals, for a small move (« 1.051 → 1.044 »); ∞ without debt. */
+export const fmtHfFine = (x: number) => (Number.isFinite(x) ? num(x, 3, 3) : '∞')
+
 /** Leverage: "2x", "6.47x"; `fixed` keeps 2 decimals ("2.00x") so that a table column lines up. */
 export const fmtX = (x: number, fixed = false) => (Number.isFinite(x) ? `${num(x, 2, fixed ? 2 : 0)}x` : '∞')
 
