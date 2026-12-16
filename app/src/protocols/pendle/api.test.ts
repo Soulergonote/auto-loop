@@ -38,6 +38,8 @@ describe('dollarPts', () => {
         market({ accountingAsset: { symbol: 'apxUSD', price: { usd: 0.9157 } } }),
         market({ accountingAsset: { symbol: 'EURC', price: { usd: 1.17 } } }),
         market({ expiry: '2026-12-01T00:00:00.000Z' }),
+        // 17 Dec, a day away: 27 % implied that day
+        market({ expiry: '2026-12-17T00:00:00.000Z', impliedApy: 0.2716 }),
         market({ impliedApy: undefined }),
         market({ impliedApy: 3 }),
         market({ address: 'nope' }),

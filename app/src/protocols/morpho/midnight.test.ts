@@ -33,6 +33,7 @@ describe('midnightApy', () => {
     expect(midnightApy(10n ** 18n + 1n, DEC25, NOW)).toBeUndefined()
     expect(midnightApy(0n, DEC25, NOW)).toBeUndefined()
     expect(midnightApy(99n * 10n ** 16n, NOW + 3_600, NOW)).toBeUndefined()
+    expect(midnightApy(99n * 10n ** 16n, NOW + 6 * 86_400, NOW)).toBeUndefined()
     expect(midnightApy(99n * 10n ** 16n, NOW - 1, NOW)).toBeUndefined()
   })
 })

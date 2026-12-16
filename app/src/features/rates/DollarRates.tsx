@@ -104,7 +104,7 @@ export function DollarRates() {
   const now = Date.now() / 1000
   const dots = useMemo<CurveDot[]>(
     () =>
-      curvePoints(shown, now).map((p) => ({
+      curvePoints(shown).map((p) => ({
         key: `${p.row.key}-${p.side}`,
         days: p.days,
         apy: p.apy,
@@ -118,8 +118,6 @@ export function DollarRates() {
           .filter(Boolean)
           .join(' · '),
       })),
-    // `now` moves every render; the dots follow the rows
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [shown],
   )
 
@@ -157,7 +155,7 @@ export function DollarRates() {
     <Metric
       label={label}
       value={r ? fmtPct(r[side]!) : rows.length === 0 ? undefined : NA}
-      sub={r && `${r.asset} · ${where(r)}${r.kind === 'fixed' ? ` · ${fmtDate(r.maturity!)}` : ''}`}
+      sub={r && [r.asset, where(r), r.kind === 'fixed' && fmtDate(r.maturity!), r.kind === 'savings' && r.detail].filter(Boolean).join(' · ')}
     />
   )
   const loading = rows.length === 0 && pending.length > 0

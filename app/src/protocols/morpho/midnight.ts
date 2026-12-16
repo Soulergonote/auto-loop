@@ -16,8 +16,8 @@ import { llamaQuotes, tokenKey } from '../../services/yield/copies'
 
 const YEAR = 365 * 86_400
 const WAD = 10n ** 18n
-/** books maturing sooner are left out: a few hours to go turn a price tick into a meaningless yearly rate */
-export const MIN_DAYS_LEFT = 1
+/** books maturing sooner are left out: a few days to go turn a price tick into a meaningless yearly rate */
+export const MIN_DAYS_LEFT = 7
 const PAGE = 20
 /** pages read per side; on 16 Dec 2026, 168 of 2,634 live books held offers (9 pages a side at most) */
 const MAX_PAGES = 15

@@ -56,6 +56,9 @@ export async function fetchPendleMarkets(chainId: number, signal?: AbortSignal):
   return markets
 }
 
+/** PTs maturing sooner are left out: their implied APY, a yearly rate over a few days, swings with every trade. */
+export const MIN_DAYS_LEFT = 7
+
 /** A PT whose maturity value is a dollar: its fixed yield is a fixed dollar rate. */
 export type DollarPt = {
   chainId: number
@@ -75,14 +78,14 @@ const priced = (a: Priced | undefined) => ({ price: BigInt(Math.round(Math.max(a
 
 /**
  * The chain's markets whose PT is redeemed for a USD stable (isUsdStable on the accounting asset: priced 0.95 to 1.35 $,
- * not another currency), not past maturity at `nowSec`, with a plausible implied APY (0 to 100 %).
+ * not another currency), at least MIN_DAYS_LEFT from maturity at `nowSec`, with a plausible implied APY (0 to 100 %).
  */
 export function dollarPts(chainId: number, markets: PendleApiMarket[], nowSec = Date.now() / 1000): DollarPt[] {
   return markets.flatMap((m) => {
     const expiry = m.expiry ? Date.parse(m.expiry) / 1000 : NaN
     const apy = m.impliedApy
     if (!m.address || !isAddress(m.address) || !m.pt?.address || !isAddress(m.pt.address) || !m.pt.symbol) return []
-    if (!(expiry > nowSec) || apy === undefined || !(apy >= 0 && apy < 1)) return []
+    if (!(expiry > nowSec + MIN_DAYS_LEFT * 86_400) || apy === undefined || !(apy >= 0 && apy < 1)) return []
     if (!m.accountingAsset?.symbol || !isUsdStable(priced(m.accountingAsset))) return []
     return [
       {
