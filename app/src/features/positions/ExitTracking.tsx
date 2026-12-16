@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { EXIT_MAX_LOSS, exitTone } from '../../domain/exitDepth'
+import { EXIT_MAX_LOSS, EXIT_ROUNDS, exitTone } from '../../domain/exitDepth'
 import { roundSignificant } from '../../domain/math'
 import { exitKey, measureExit, type ExitTarget } from '../../services/exitDepth'
 import { dailyPoints, exitRow, mergeExitPoints, withReading, type BrowserExits, type ExitPoint, type ExitsFile } from '../../services/exitHistory'
@@ -74,12 +74,14 @@ export function useExitTracking(target: ExitTarget | undefined) {
 }
 
 const share = (x: number) => fmtPct(x, 0)
+/** a share of 0 means under the smallest size tried (1/16), not none at all */
+const shareLabel = (x: number) => (x > 0 ? share(x) : `moins de ${share(1 / 2 ** EXIT_ROUNDS)}`)
 
 /** The card's tag: only when part of the position cannot go today (or none of it). */
 export function ExitTag({ exit }: { exit: ExitTracking }) {
   const d = exit.depth
   if (!d || d.share >= 1) return null
-  return <Tag tone={d.share >= 0.5 ? 'warn' : 'bad'}>Sortie {share(d.share)}</Tag>
+  return <Tag tone={d.share >= 0.5 ? 'warn' : 'bad'}>Sortie {shareLabel(d.share)}</Tag>
 }
 
 /** « Sortie suivie »: today's share, its route, the full exit's loss and the curve. */
@@ -96,7 +98,7 @@ export function ExitFold({ exit }: { exit: ExitTracking }) {
   ) : d.share > 0 ? (
     <span className={exitTone(d.share)}>au moins {share(d.share)} fermable</span>
   ) : (
-    <span className="bad">0 % : aucune route à moins de {limit}</span>
+    <span className="bad">{shareLabel(0)} fermable</span>
   )
   return (
     <Fold title="Sortie suivie" value={value}>
@@ -116,7 +118,7 @@ export function ExitFold({ exit }: { exit: ExitTracking }) {
             </>
           ) : (
             <>
-              Aucune part de la position ne se ferme aujourd’hui à moins de {limit} de perte
+              Pas même {share(1 / 2 ** EXIT_ROUNDS)} de la position ne se ferme aujourd’hui à moins de {limit} de perte
               {d.full.loss !== undefined ? ` : tout fermer perdrait ${fmtPct(d.full.loss, 1)} (via ${d.full.route}).` : ` (${d.full.error ?? 'aucun devis'}).`}
             </>
           )}
