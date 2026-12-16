@@ -76,8 +76,6 @@ jobs:
           git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if git fetch --depth=1 origin previews:previews; then git worktree add "$DIR" previews; else git worktree add --orphan -b previews "$DIR"; fi
           cd "$DIR"
-          # the worktree inherits the sparse checkout of main (README.md only): without this, `git add` refuses pr-N
-          git sparse-checkout disable
           # several pull requests can publish at once: each touches only its own folder, so a rebase always applies
           for try in 1 2 3 4 5; do
             rm -rf "pr-$N"
