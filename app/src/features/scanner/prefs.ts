@@ -4,7 +4,7 @@
  */
 import type { ScanRow } from './aaveScan'
 
-function readJson(key: string): unknown {
+export function readJson(key: string): unknown {
   try {
     const raw = localStorage.getItem(key)
     return raw ? JSON.parse(raw) : undefined
@@ -13,7 +13,7 @@ function readJson(key: string): unknown {
   }
 }
 
-function writeJson(key: string, value: unknown) {
+export function writeJson(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value))
   } catch {
