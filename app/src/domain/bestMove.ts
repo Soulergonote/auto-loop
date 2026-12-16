@@ -41,6 +41,8 @@ export type MoveResult = {
   /** APY today after the move, and its change */
   apy: number
   deltaApy: number
+  /** the average APY after the move over the horizon (campaigns counted until their end) */
+  apyOver: number
   /** extra earned over the horizon before costs, the cost, and what is left, USD */
   gainUsd: number
   costUsd: number
@@ -63,7 +65,7 @@ export function evaluateMove(equityUsd: number, now: Earning, after: Earning, co
         ? breakEvenDaysOf(total / equityUsd, after.base - now.base, [...after.rewards, ...now.rewards.map((r) => ({ apy: -r.apy, days: r.days }))])
         : Infinity
   const apy = earningApy(after)
-  return { apy, deltaApy: apy - earningApy(now), gainUsd, costUsd: total, netUsd: gainUsd - total, paybackDays }
+  return { apy, deltaApy: apy - earningApy(now), apyOver: apyOver(after, days), gainUsd, costUsd: total, netUsd: gainUsd - total, paybackDays }
 }
 
 /** Best first: highest net gain, then the safest health factor. */

@@ -47,6 +47,7 @@ describe('a move', () => {
     const r = evaluateMove(10_000, plain(0.05), plain(0.08), { swapUsd: 15, premiumUsd: 0, gasUsd: 5 }, 90)
     expect(r.apy).toBeCloseTo(0.08)
     expect(r.deltaApy).toBeCloseTo(0.03)
+    expect(r.apyOver).toBeCloseTo(0.08)
     expect(r.gainUsd).toBeCloseTo((10_000 * 0.03 * 90) / 365)
     expect(r.costUsd).toBe(20)
     expect(r.netUsd).toBeCloseTo(r.gainUsd - 20)

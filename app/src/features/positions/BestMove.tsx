@@ -61,8 +61,21 @@ export function excludedText(excluded: MoveExcluded[]): string {
   return [...counts].map(([reason, n]) => `${reason} (${n})`).join(' · ')
 }
 
-/** « aussitôt », « 12 j », « jamais » */
-export const paybackText = (days: number) => (days <= 0 ? 'aussitôt' : Number.isFinite(days) ? fmtDays(Math.max(1, Math.ceil(days))) : 'jamais')
+/** « aussitôt », « 12 j », « jamais »; « — » for a move that earns the same (an eMode at the same leverage) */
+export const paybackText = (r: Pick<MoveResult, 'paybackDays' | 'deltaApy'>) =>
+  r.paybackDays <= 0
+    ? 'aussitôt'
+    : Number.isFinite(r.paybackDays)
+      ? fmtDays(Math.max(1, Math.ceil(r.paybackDays)))
+      : Math.abs(r.deltaApy) < 1e-6
+        ? '—'
+        : 'jamais'
+
+/** « +412,30 $ », « −14,06 $ », « 0,00 $ » (never « −0,00 $ ») */
+export function signedDollars(usd: number): string {
+  const cents = Math.round(usd * 100) / 100
+  return `${cents > 0 ? '+' : ''}${fmtDollars(cents === 0 ? 0 : cents)}`
+}
 
 type Ranked = MoveCandidate & { result: MoveResult; gasKnown: boolean }
 
@@ -156,7 +169,7 @@ export function BestMove({
       title="Meilleur mouvement"
       value={
         worth
-          ? `${moveName(best)} · +${fmtDollars(best.result.netUsd)} sur ${fmtDays(horizon)}`
+          ? `${moveName(best)} · ${signedDollars(best.result.netUsd)} sur ${fmtDays(horizon)}`
           : ranked.length
             ? 'Rien de mieux qu’aujourd’hui'
             : 'aucun mouvement possible'
@@ -194,9 +207,15 @@ export function BestMove({
                 <td className="num" data-label="APY après">
                   {fmtPct(m.result.apy)}
                   <div className={`small ${m.result.deltaApy < 0 ? 'bad-text' : m.result.deltaApy > 0 ? 'good-text' : 'muted'}`}>
-                    {m.result.deltaApy >= 0 ? '+' : ''}
-                    {fmtPct(m.result.deltaApy)}
+                    {m.result.deltaApy > 0 ? '+' : ''}
+                    {fmtPct(Math.abs(m.result.deltaApy) < 5e-5 ? 0 : m.result.deltaApy)}
                   </div>
+                  {/* a campaign ending within the horizon: what the move really earns on average over it */}
+                  {Math.abs(m.result.apyOver - m.result.apy) >= 0.001 && (
+                    <div className="muted small">
+                      moy. {fmtDays(horizon)} {fmtPct(m.result.apyOver)}
+                    </div>
+                  )}
                 </td>
                 <td className={`num ${hfTone(m.healthFactor, correlated) ?? ''}`} data-label="HF après">
                   {fmtHf(m.healthFactor)}
@@ -208,12 +227,11 @@ export function BestMove({
                   {fmtDollars(m.result.costUsd)}
                   {!m.gasKnown && <div className="muted small">+ gas</div>}
                 </td>
-                <td className={`num ${m.result.netUsd < 0 ? 'bad' : ''}`} data-label={`Gain net ${fmtDays(horizon)}`}>
-                  {m.result.netUsd >= 0 ? '+' : ''}
-                  {fmtDollars(m.result.netUsd)}
+                <td className={`num ${Math.round(m.result.netUsd * 100) < 0 ? 'bad' : ''}`} data-label={`Gain net ${fmtDays(horizon)}`}>
+                  {signedDollars(m.result.netUsd)}
                 </td>
                 <td className="num" data-label="Rembourse en">
-                  {paybackText(m.result.paybackDays)}
+                  {paybackText(m.result)}
                 </td>
                 <td className="row-action">
                   <button className="btn small" onClick={() => onOpen(m.open)}>
@@ -237,8 +255,8 @@ export function BestMove({
       {excluded.length > 0 && <p className="muted small">Écartés : {excludedText(excluded)}.</p>}
       <p className="muted small">
         Gain net sur {fmtDays(horizon)} pour {fmtDollars(equityUsd)} de valeur nette, chaque bonus Merkl compté jusqu’à sa fin. Mêmes montants et même levier
-        qu’aujourd’hui, sauf le retour au HF cible. Coûts estimés sans devis (swap au coût type de la paire, prime de flash loan au plus, gas du moment) :
-        l’onglet ouvert refait le devis réel, rien ne se signe ici.
+        qu’aujourd’hui, sauf « Levier → », le retour au HF que propose aussi la carte (ta cible, ou la sécurité hors zone verte). Coûts estimés sans devis (swap
+        au coût type de la paire, prime de flash loan au plus, gas du moment) : l’onglet ouvert refait le devis réel, rien ne se signe ici.
       </p>
     </Fold>
   )

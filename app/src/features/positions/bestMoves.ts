@@ -3,15 +3,16 @@
  * would earn after it, its health factor and what the move costs. Pure functions over the snapshot, the account's
  * holdings and the other venues of the network (Morpho Blue markets, Aave v4 spokes); domain/bestMove.ts ranks them.
  *
- * Every move but « HF cible » keeps the leverage: the moves are compared at the same price risk, the health factor
- * after is shown, and only the target the user chose changes the leverage.
+ * Every move but « Ramener à » keeps the leverage: the moves are compared at the same price risk, the health factor
+ * after is shown, and only the card's own rebalance (the chosen target, or the safety one out of the green zone)
+ * changes the leverage.
  */
 import type { Address } from 'viem'
 import { fromBase } from '../../domain/math'
 import { adjustedRate, rateOf } from '../../domain/irm'
 import { GAS_UNITS, GAS_UNITS_MOVE, GAS_UNITS_PT } from '../../domain/economics'
 import { pairKind, reserveAsset, type PairKind } from '../../domain/slippage'
-import { rebalanceTo } from '../../domain/rebalance'
+import { rebalanceFor } from '../../domain/rebalance'
 import { isCorrelated } from '../../domain/pairs'
 import type { Earning } from '../../domain/bestMove'
 import { aaveRateCurve, type Snapshot, type SnapReserve } from '../../protocols/aave/snapshot'
@@ -241,12 +242,10 @@ export function aaveMoves(input: AavePositionInput): MoveSet {
     })
   }
 
-  // back to the health factor target chosen on the card, when out of its band (as « Ramener à HF cible »)
+  // back to the health factor target chosen on the card when out of its band, else to the safety target once out of
+  // the green zone: the move the card's « Ramener à » button offers
   const collateralTotal = holdings.reduce((s, h) => s + h.suppliedBase, 0n)
-  const r =
-    input.hfTarget !== undefined
-      ? rebalanceTo({ collateralBase: collateralTotal, debtBase: debtTotal, healthFactor, correlated: isCorrelated(C.reserve, D.reserve) }, input.hfTarget)
-      : undefined
+  const r = rebalanceFor({ collateralBase: collateralTotal, debtBase: debtTotal, healthFactor, correlated: isCorrelated(C.reserve, D.reserve) }, input.hfTarget)
   if (r) {
     const delta = r.direction === 'up' ? r.debtChangeBase : -r.debtChangeBase
     const after = holdingsAfter(holdings, snapshot.reserves, [

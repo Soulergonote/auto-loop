@@ -6,6 +6,7 @@
 //   node e2e/run.cjs deploy deployer deploy the contract from the test wallet with the app's button
 //   TARGET=13 node e2e/run.cjs emode em   « Changer d’eMode »: put the account in eMode 13 (TARGET=0 leaves eMode)
 //   USER_ADDR=0x… node e2e/run.cjs reinvest rei   claim that account's Merkl rewards, swap them, open "Augmenter"
+//   USER_ADDR=0x… CARD=Plasma TARGET='Dette →' node e2e/run.cjs bestmove bm   A12: rank the moves of an Aave card, open one (SIGN=1 signs it)
 // USER_ADDR=0x… acts as that account (impersonated on anvil, funded for gas); Merkl's API is fetched from node
 // (its CORS only allows the deployed site).
 // MARKET=ethereum (default base) and CHAIN_HEX=0x1 (default 0x2105) run on another fork; CLOCK=<seconds> moves the page's
@@ -235,6 +236,47 @@ const anvil = async (method, params) =>
     console.log('rebalance:', (await page.locator('.notice, .rebalance-up').allTextContents()).join(' | '))
     await page.locator('.card button:has-text("Ramener à")').first().click({ timeout: 30000 })
     await page.waitForTimeout(5000)
+  }
+  // bestmove (A12): Positions, first card, its « Meilleur mouvement » fold; logs the ranked moves, then « Ouvrir » on the
+  // row whose move starts with TARGET (« Dette → USDT0 », « eMode → », « Morpho »…; default the first) and logs the tab it
+  // opened with its preselected target. SIGN=1 then signs that tab like the other modes (SLIP, TX_WAIT apply).
+  if (mode === 'bestmove') {
+    await page.locator('nav >> text=Positions').first().click()
+    // the first Aave v3 card (the only ones with the fold), CARD=Plasma: the first whose title holds that text
+    const cards = page.locator('.pos-card:has(summary:has-text("Meilleur mouvement"))')
+    const card = (process.env.CARD ? cards.filter({ has: page.locator('.pos-title', { hasText: process.env.CARD }) }) : cards).first()
+    await card.locator('.pos-toggle').click({ timeout: 120000 })
+    await card.locator('summary:has-text("Meilleur mouvement")').click({ timeout: 30000 })
+    await card
+      .locator('table.best-moves')
+      .waitFor({ timeout: 120000 })
+      .catch(() => console.log('no table of moves'))
+    // Morpho and Aave v4 are read once the fold opens
+    await page.waitForTimeout(Number(process.env.WAIT || 15000))
+    console.log('card:', (await card.locator('.pos-title').innerText()).replace(/\s+/g, ' '))
+    console.log('fold:', await card.locator('summary:has-text("Meilleur mouvement") .fold-value').innerText())
+    const rows = await card.locator('table.best-moves tbody tr').allInnerTexts()
+    console.log('moves:\n ' + rows.map((t) => t.replace(/\s+/g, ' ')).join('\n '))
+    console.log('notes:', (await card.locator('.fold-body p.muted').allTextContents()).filter((t) => /Écartés|Illisible|Lecture/.test(t)).join(' | '))
+    await page.screenshot({ path: `${outPrefix}-positions.png`, fullPage: true })
+    await card.screenshot({ path: `${outPrefix}-carte.png` })
+    const rowsOf = card.locator('table.best-moves tbody tr')
+    const row = process.env.TARGET ? rowsOf.filter({ hasText: process.env.TARGET }).first() : rowsOf.first()
+    if (!(await row.count())) {
+      fail(`mouvement ${process.env.TARGET} absent`)
+      return browser.close()
+    }
+    await row.locator('button:has-text("Ouvrir")').click()
+    await page.waitForTimeout(8000)
+    console.log('tab:', await page.locator('[role=radio][aria-checked=true]').first().textContent())
+    const target = page.locator('label:has-text("Nouvelle dette") select, label:has-text("Nouveau collatéral") select, label:has-text("Déplacement") select')
+    if (await target.count()) console.log('preselected:', await target.first().evaluate((s) => s.options[s.selectedIndex]?.textContent))
+    const picked = page.locator('table.emodes tbody tr:has(input[type=radio]:checked)')
+    if (await picked.count()) console.log('eMode picked:', (await picked.first().innerText()).replace(/\s+/g, ' '))
+    if (!process.env.SIGN) {
+      await page.screenshot({ path: `${outPrefix}-onglet.png`, fullPage: true })
+      return browser.close()
+    }
   }
   // FROM_POSITIONS=1: the market comes from the Positions screen's first « Gérer » button (as a user would reach it)
   if (process.env.FROM_POSITIONS) {

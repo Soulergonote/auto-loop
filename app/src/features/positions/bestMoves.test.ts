@@ -125,8 +125,10 @@ describe('moves inside the pool', () => {
     expect(find(tight, 'emode-2')).toBeUndefined()
   })
 
-  it('brings the leverage back to the chosen target only out of its band', () => {
-    expect(find(set, 'leverage')).toBeUndefined()
+  it('brings the leverage back to the chosen target out of its band, else to the safety target out of the green zone', () => {
+    // HF 1.056 is under the green zone of a correlated pair (1.08): back to the safety target 1.1, as the card offers
+    expect(find(set, 'leverage')?.healthFactor).toBe(1.1)
+    // inside the band of the chosen target: nothing
     expect(find(aaveMoves(input({ hfTarget: 1.06 })), 'leverage')).toBeUndefined()
     // target 1.2: down from 10x to 1.2 / (1.2 − 0.95) = 4.8x, 52 000 $ repaid
     const m = find(aaveMoves(input({ hfTarget: 1.2 })), 'leverage')!
