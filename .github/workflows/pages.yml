@@ -8,6 +8,10 @@ on:
   # D1: the Scanner's snapshot, read and published every hour
   schedule:
     - cron: '7 * * * *'
+  # a pull request preview was built or removed (preview.yml): publish the site again with the `previews` branch
+  workflow_run:
+    workflows: ['Aperçu par PR']
+    types: [completed]
 
 permissions:
   # write: the daily history goes to the `data` branch
@@ -22,12 +26,12 @@ concurrency:
 jobs:
   # R3: never publish a bytecode that the sources do not compile to (skipped on the hourly data refresh)
   bytecode:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.event_name != 'workflow_run'
     uses: ./.github/workflows/bytecode.yml
 
   build:
     needs: bytecode
-    if: ${{ !cancelled() && (needs.bytecode.result == 'success' || needs.bytecode.result == 'skipped') }}
+    if: ${{ !cancelled() && (needs.bytecode.result == 'success' || needs.bytecode.result == 'skipped') && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -40,20 +44,29 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      # the hourly run only refreshes the data: the code was checked when it was pushed
-      - if: github.event_name != 'schedule'
+      # the hourly run and the preview runs only republish: the code was checked when it was pushed
+      - if: github.event_name != 'schedule' && github.event_name != 'workflow_run'
         run: npm run lint
-      - if: github.event_name != 'schedule'
+      - if: github.event_name != 'schedule' && github.event_name != 'workflow_run'
         run: npm run format:check
-      - if: github.event_name != 'schedule'
+      - if: github.event_name != 'schedule' && github.event_name != 'workflow_run'
         run: npm test
+      # a preview run keeps the snapshot already online (at most an hour old) rather than reading every market again
+      - name: Instantané du Scanner en ligne
+        id: live
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        run: curl -fsS --max-time 30 -o public/scanner.json "https://${OWNER,,}.github.io/${{ github.event.repository.name }}/scanner.json"
+        env:
+          OWNER: ${{ github.repository_owner }}
       # D1: what the Scanner reads, read from here and published with the site; a failure publishes without it
       - name: Instantané du Scanner
+        if: steps.live.outcome != 'success'
         run: npm run snapshot
         continue-on-error: true
         timeout-minutes: 10
       - name: Historique maison (branche data, un relevé par jour)
-        if: hashFiles('app/public/scanner.json') != ''
+        if: github.event_name != 'workflow_run' && hashFiles('app/public/scanner.json') != ''
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -71,6 +84,21 @@ jobs:
         env:
           # public by design: it ends up in the bundle (free key, only its quota at stake)
           VITE_ONEINCH_API_KEY: ${{ secrets.ONEINCH_API_KEY }}
+      # pull request previews (preview.yml) live under pr-<N>/, each with the real site's Scanner snapshot
+      - name: Aperçus des PR (branche previews)
+        continue-on-error: true
+        env:
+          DIR: ${{ runner.temp }}/previews
+        run: |
+          git fetch --depth=1 origin previews:previews || exit 0
+          git worktree add "$DIR" previews
+          for d in "$DIR"/pr-*/; do
+            [ -d "$d" ] || continue
+            n=$(basename "$d")
+            cp -r "$d" "dist/$n"
+            if [ -f dist/scanner.json ]; then cp dist/scanner.json "dist/$n/scanner.json"; fi
+          done
+          ls -d dist/pr-* 2>/dev/null || echo 'aucun aperçu'
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: app/dist

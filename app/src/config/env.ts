@@ -15,3 +15,9 @@ export const QUOTE_MODE: QuoteMode = rawMode === 'live' || rawMode === 'mock' ? 
 
 /** Static illustrative market data instead of on-chain reads (screenshots, offline work). Never for real use. */
 export const DEMO = import.meta.env.VITE_DEMO === 'true'
+
+/** Number of the pull request this build previews (set by preview.yml), or null on the real site. */
+const rawPreview = Number(import.meta.env.VITE_PREVIEW_PR)
+export const PREVIEW_PR = Number.isInteger(rawPreview) && rawPreview > 0 ? rawPreview : null
+/** Commit the preview was built from (short), shown in the preview banner. */
+export const PREVIEW_SHA = ((import.meta.env.VITE_PREVIEW_SHA as string | undefined) ?? '').trim().slice(0, 7)

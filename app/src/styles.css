@@ -111,6 +111,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- page, header, navigation ---------- */
 /* 1 120 px on every screen, so that the header does not move from one tab to the next */
 .page { max-width: 1168px; margin: 0 auto; padding: var(--s5) var(--s5) 48px; display: flex; flex-direction: column; gap: var(--s4); }
+/* pull request preview: a striped amber strip, stuck to the top, so a test build is never taken for the real site */
+.preview-banner {
+  position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); padding: var(--s2) var(--s3);
+  border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); color: var(--ink); font-size: var(--t-ui);
+  background: repeating-linear-gradient(-45deg, var(--warn-bg) 0 14px, var(--white) 14px 28px);
+}
+.preview-banner strong { font: 800 var(--t-ui)/1 var(--f-display); letter-spacing: 0.04em; padding: 4px 8px; background: var(--ink); color: var(--white); border-radius: var(--r-xs); }
+.preview-banner a { color: var(--ink); font-weight: 600; margin-right: var(--s2); }
 .top { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand h1 { margin: 0; font: 800 var(--t-d2)/1 var(--f-display); font-stretch: 75%; }
