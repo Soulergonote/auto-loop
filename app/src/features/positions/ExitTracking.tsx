@@ -74,6 +74,8 @@ export function useExitTracking(target: ExitTarget | undefined) {
 }
 
 const share = (x: number) => fmtPct(x, 0)
+/** a loss under 0.01 % (a stablecoin swap that gains a little) reads as none */
+const lossText = (loss: number) => (loss < 0.0001 ? 'sans perte' : `en perdant ${fmtPct(loss, 2)}`)
 /** a share of 0 means under the smallest size tried (1/16), not none at all */
 const shareLabel = (x: number) => (x > 0 ? share(x) : `moins de ${share(1 / 2 ** EXIT_ROUNDS)}`)
 
@@ -94,11 +96,11 @@ export function ExitFold({ exit }: { exit: ExitTracking }) {
   ) : !d ? (
     'non mesurée'
   ) : d.share >= 1 ? (
-    <span className="good">100 % fermable aujourd’hui</span>
+    <span className="good-text">100 % fermable aujourd’hui</span>
   ) : d.share > 0 ? (
-    <span className={exitTone(d.share)}>au moins {share(d.share)} fermable</span>
+    <span className={`${exitTone(d.share)}-text`}>au moins {share(d.share)} fermable</span>
   ) : (
-    <span className="bad">{shareLabel(0)} fermable</span>
+    <span className="bad-text">{shareLabel(0)} fermable</span>
   )
   return (
     <Fold title="Sortie suivie" value={value}>
@@ -106,8 +108,8 @@ export function ExitFold({ exit }: { exit: ExitTracking }) {
         <p className="small">
           {d.share >= 1 ? (
             <>
-              Fermer toute la position aujourd’hui vend {t.collateral.symbol} contre {t.debt.symbol} en perdant {fmtPct(d.full.loss ?? 0, 2)} au prix de
-              l’oracle, via {d.full.route}.
+              Fermer toute la position aujourd’hui vend {t.collateral.symbol} contre {t.debt.symbol} {lossText(d.full.loss ?? 0)} au prix de l’oracle, via{' '}
+              {d.full.route}.
             </>
           ) : d.share > 0 ? (
             <>
@@ -131,8 +133,8 @@ export function ExitFold({ exit }: { exit: ExitTracking }) {
       )}
       <ExitCurve points={exit.history} />
       <p className="muted small">
-        Routes comparées : agrégateurs en direct, GSM pour le GHO, Pendle pour un PT (vente ou rachat à l’échéance) et 2 étapes par USDC, USDT ou WETH, comme «
-        Fermer ». Part trouvée en coupant la sortie en deux 4 fois (à 1/16 près).{' '}
+        Routes comparées, les mêmes que « Fermer » : agrégateurs en direct, GSM pour le GHO, Pendle pour un PT (vente, ou rachat à l’échéance) et 2 étapes par
+        un stablecoin ou WETH. Part trouvée en coupant la sortie en deux 4 fois (à 1/16 près).{' '}
         {exit.daily
           ? 'Un point par jour : le relevé quotidien en ligne et celui de ce navigateur.'
           : 'Un point par jour où Positions est ouvert dans ce navigateur (pas de relevé quotidien en ligne pour cette adresse).'}
