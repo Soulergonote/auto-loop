@@ -11,6 +11,7 @@ import { collateralInLoan, morphoLeverage, repayForMorphoLeverage } from '../../
 import type { QuoteRequest } from '../../../services/quotes/quotes'
 import { useQuote } from '../../../services/quotes/useQuote'
 import { useDebounced } from '../../../ui/useDebounced'
+import { useHubs } from './useHubs'
 
 export function useCloseSizing(p: {
   /** the position, in token units, and the oracle price of the collateral in the debt token (Morpho's scale) */
@@ -25,6 +26,8 @@ export function useCloseSizing(p: {
   sellAllOnFull?: boolean
   swap: { aggregator: AggregatorChoice; chainId: number; sell: QuoteRequest['sell']; buy: QuoteRequest['buy']; taker: Address }
 }) {
+  // a route in two steps when the direct one is missing or costly (A13): both contracts run several swaps in a row
+  const hubs = useHubs(p.swap.chainId)
   const { coll, debt, sides } = p
   const [target, setTarget] = useState(p.seedTarget ? Math.floor(p.seedTarget * 20) / 20 : 1)
   const currentLev = coll > 0n ? morphoLeverage(coll, debt, p.price) : 1
@@ -57,6 +60,7 @@ export function useCloseSizing(p: {
           taker: p.swap.taker,
           slippageBps: BigInt(p.slippage),
           oracle: { sell: sides.collateral, buy: sides.loan },
+          hubs,
         }
       : undefined
   const quote = useQuote(quoteReq)
