@@ -84,8 +84,15 @@ const shareBefore = (endsAt: number | undefined, nowMs: number, horizonDays: num
 /** the APY over the horizon: the dated rewards (apy − apyAfter) only until they end */
 const overHorizon = (apy: number, apyAfter: number, endsAt: number | undefined, nowMs: number, days: number) =>
   apyAfter + (apy - apyAfter) * shareBefore(endsAt, nowMs, days)
-/** a PT's symbol says what it is made of; its price sits under 1 $ until maturity */
-const ptIsUsd = (symbol: string) => isUsdStable({ price: 100_000_000n, token: { symbol } })
+/** a USD PT: its symbol names no other asset, and it is priced like a dollar bought at a discount (0,5 to 1,35 $) */
+const ptIsUsd = (symbol: string, usd: number) => usd >= 0.5 && usd <= 1.35 && isUsdStable({ price: 100_000_000n, token: { symbol } })
+
+/** an Aave v3 reserve's room left to borrow (cash, borrow cap) and to supply (supply cap), USD, shared by every line on it */
+const borrowRoomUsd = (r: SnapReserve) => {
+  const cap = roomUnderCap(r.config.borrowCap, r.totalDebtBase, r.price)
+  return Number(r.cashBase < cap ? r.cashBase : cap) / 1e8
+}
+const supplyRoomUsd = (r: SnapReserve) => Number(roomUnderCap(r.config.supplyCap, r.totalSupplyBase, r.price)) / 1e8
 
 type LoopPoint = {
   key: string
@@ -124,6 +131,10 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
           capacityUsd,
           costShare: 2 * (r.leverage - 1) * bps(defaultSlippage(kind)),
           liquidUsd: 0,
+          shares: [
+            { key: `aave:${r.marketId}:${r.debt.token.address}:borrow`, perUsd: r.leverage - 1, roomUsd: borrowRoomUsd(r.debt) },
+            { key: `aave:${r.marketId}:${r.collateral.token.address}:supply`, perUsd: r.leverage, roomUsd: supplyRoomUsd(r.collateral) },
+          ],
           label: `${r.collateral.token.symbol} / ${r.debt.token.symbol}`,
           place: marketPlace(snapshot.market),
           chainId,
@@ -188,6 +199,10 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
         capacityUsd: r.capacityUsd,
         costShare: 2 * (r.leverage - 1) * bps(defaultSlippage('stable')),
         liquidUsd: 0,
+        shares: [
+          { key: `v4:${C.chainId}:${C.spoke.address}:${D.reserveId}:borrow`, perUsd: r.leverage - 1, roomUsd: D.borrowableUsd },
+          { key: `v4:${C.chainId}:${C.spoke.address}:${C.reserveId}:supply`, perUsd: r.leverage, roomUsd: C.suppliableUsd },
+        ],
         label: `${C.token.symbol} / ${D.token.symbol}`,
         place: `Aave v4 · ${C.network}`,
         chainId: C.chainId,
@@ -209,17 +224,21 @@ function loopsAt(src: PlanSources, o: PlanOptions, nowMs: number, equityUsd: num
   return out
 }
 
-/** Loops measured at every step of the ladder; a line missing at a step (gone over a cap) is not kept. */
+/**
+ * Loops measured at every step of the ladder up to their capacity (past it the rates after the trade are unknown and
+ * the scans fall back to today's); a line missing at one of those steps is not kept.
+ */
 export function loopCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[] {
   const nowMs = o.nowMs ?? Date.now()
   const steps = LADDER.map((share) => ({ usd: share * o.amountUsd, points: new Map(loopsAt(src, o, nowMs, share * o.amountUsd).map((p) => [p.key, p])) }))
   const out: PlanCandidate[] = []
   for (const [key, first] of steps[0].points) {
-    const curve = steps.flatMap((s) => {
+    const within = steps.filter((s) => s.usd === 0 || s.usd <= first.base.capacityUsd)
+    const curve = within.flatMap((s) => {
       const p = s.points.get(key)
       return p ? [{ usd: s.usd, apy: p.apy }] : []
     })
-    if (curve.length !== steps.length) continue
+    if (curve.length !== within.length) continue
     out.push({ ...first.base, apyAt: interpolate(curve), apyToday: first.apy })
   }
   return out
@@ -229,9 +248,9 @@ export function loopCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[
 export function ptCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[] {
   const nowMs = o.nowMs ?? Date.now()
   const seen = new Map<string, PlanCandidate>()
-  const add = (chainId: number, network: string, pt: PtInfo, symbol: string) => {
+  const add = (chainId: number, network: string, pt: PtInfo, symbol: string, usd: number) => {
     const key = `pt:${depthKey(chainId, pt.pt)}`
-    if (seen.has(key) || !pt.market || pt.impliedApy === undefined || isExpired(pt, nowMs / 1000) || !ptIsUsd(symbol)) return
+    if (seen.has(key) || !pt.market || pt.impliedApy === undefined || isExpired(pt, nowMs / 1000) || !ptIsUsd(symbol, usd)) return
     const depth = src.depths.get(depthKey(chainId, pt.pt))
     if (!depth) return
     const slip = bps(defaultSlippage('pt'))
@@ -257,12 +276,12 @@ export function ptCandidates(src: PlanSources, o: PlanOptions): PlanCandidate[] 
   }
   for (const s of src.snapshotData) {
     if (!s || s.market.fork) continue
-    for (const r of s.reserves) if (r.pt) add(s.market.chain.id, s.market.chain.name, r.pt, r.token.symbol)
+    for (const r of s.reserves) if (r.pt) add(s.market.chain.id, s.market.chain.name, r.pt, r.token.symbol, Number(r.price) / 1e8)
   }
   src.morphoNets.forEach((n, i) => {
     for (const m of src.morphoListData[i] ?? []) {
       const pt = src.morphoPts[i]?.get(m.collateral.address.toLowerCase())
-      if (pt) add(n.chain.id, n.label, pt, m.collateral.symbol)
+      if (pt) add(n.chain.id, n.label, pt, m.collateral.symbol, m.collateralUsd)
     }
   })
   return [...seen.values()]
@@ -336,9 +355,10 @@ export function lendingCandidates(src: PlanSources, o: PlanOptions): PlanCandida
         family: stableFamily(r.token.symbol),
         apyAt: (usd) => supplyAt(usd) + bonus,
         apyToday: r.supplyApy + bonus,
-        capacityUsd: Number(roomUnderCap(r.config.supplyCap, r.totalSupplyBase, r.price)) / 1e8,
+        capacityUsd: supplyRoomUsd(r),
         costShare: 0,
         liquidUsd: Number(r.cashBase) / 1e8,
+        shares: [{ key: `aave:${s.market.id}:${r.token.address}:supply`, perUsd: 1, roomUsd: supplyRoomUsd(r) }],
         label: r.token.symbol,
         place: marketPlace(s.market),
         chainId: s.market.chain.id,
@@ -367,6 +387,7 @@ export function lendingCandidates(src: PlanSources, o: PlanOptions): PlanCandida
       capacityUsd: r.suppliableUsd,
       costShare: 0,
       liquidUsd: curve?.cash ?? 0,
+      shares: [{ key: `v4:${r.chainId}:${r.spoke.address}:${r.reserveId}:supply`, perUsd: 1, roomUsd: r.suppliableUsd }],
       label: r.token.symbol,
       place: `Aave v4 · ${r.network}`,
       chainId: r.chainId,

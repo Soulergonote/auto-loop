@@ -2,7 +2,8 @@
  * A18: how to split an amount of USD between placements (loops, savings tokens, PTs, plain lending) to earn the most
  * over a horizon. The amount is cut into equal slices; each slice goes where it adds the most net gain (yield over the
  * horizon minus one-off costs), so a placement whose rate falls as it grows (rates after the trade) shares the amount
- * with the next best by itself. A placement stops at its capacity, an issuer at its cap; the liquid share is placed
+ * with the next best by itself. A placement stops at its capacity, an issuer at its cap, a room several placements
+ * share (the cash of a reserve two loops borrow from) once full; the liquid share is placed
  * first, only where it can be withdrawn at once. Lines too small to be worth an order are dropped and the split made
  * again without them. Pure, tested.
  */
@@ -22,7 +23,14 @@ export type Candidate = {
   costShare: number
   /** capital that can be withdrawn at once, USD (0: none) */
   liquidUsd: number
+  /**
+   * room it shares with other candidates (a reserve's cash several loops borrow from, a supply cap): each dollar
+   * placed uses `perUsd` of the room `key`, which holds `roomUsd` in all
+   */
+  shares?: SharedRoom[]
 }
+
+export type SharedRoom = { key: string; perUsd: number; roomUsd: number }
 
 export type AllocationOptions = {
   amountUsd: number
@@ -99,6 +107,7 @@ function split(candidates: Candidate[], o: Required<Omit<AllocationOptions, 'min
   const slice = o.amountUsd / o.steps
   const placed = new Map<string, { usd: number; liquidUsd: number }>()
   const byFamily = new Map<string, number>()
+  const byRoom = new Map<string, number>()
   const familyRoom = o.familyCap * o.amountUsd
   const unplaced: Unplaced[] = []
   const at = (c: Candidate) => placed.get(c.key) ?? { usd: 0, liquidUsd: 0 }
@@ -108,6 +117,7 @@ function split(candidates: Candidate[], o: Required<Omit<AllocationOptions, 'min
     const eps = slice * 1e-9
     if (x + slice > c.capacityUsd + eps) return false
     if ((byFamily.get(c.family) ?? 0) + slice > familyRoom + eps) return false
+    if (c.shares?.some((r) => (byRoom.get(r.key) ?? 0) + slice * r.perUsd > r.roomUsd + eps)) return false
     return !liquid || x + slice <= c.liquidUsd + eps
   }
   const run = (slices: number, liquid: boolean) => {
@@ -134,6 +144,7 @@ function split(candidates: Candidate[], o: Required<Omit<AllocationOptions, 'min
       const was = at(best)
       placed.set(best.key, { usd: was.usd + slice, liquidUsd: was.liquidUsd + (liquid ? slice : 0) })
       byFamily.set(best.family, (byFamily.get(best.family) ?? 0) + slice)
+      for (const r of best.shares ?? []) byRoom.set(r.key, (byRoom.get(r.key) ?? 0) + slice * r.perUsd)
     }
   }
   const liquidSlices = Math.round(o.steps * Math.min(1, Math.max(0, o.liquidShare)))

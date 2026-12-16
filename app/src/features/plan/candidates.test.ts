@@ -79,6 +79,23 @@ describe('loopCandidates', () => {
     expect(LADDER).toHaveLength(7)
   })
 
+  it('shares the debt reserve’s cash and the collateral’s supply cap between lines', () => {
+    const [loop] = loopCandidates(sources(), opts)
+    expect(loop.shares).toEqual([
+      { key: `aave:base:${usdc.token.address}:borrow`, perUsd: loop.leverage! - 1, roomUsd: 2_000_000 },
+      { key: `aave:base:${susde.token.address}:supply`, perUsd: loop.leverage!, roomUsd: expect.any(Number) },
+    ])
+    const [lend] = lendingCandidates(sources(), opts)
+    expect(lend.shares).toEqual([{ key: `aave:base:${usdc.token.address}:supply`, perUsd: 1, roomUsd: expect.any(Number) }])
+  })
+
+  it('measures a loop only up to its capacity', () => {
+    // 2 M of cash at about 13x: some 150 000 $ of capital, under the 1/2 and 1 steps of a 1 M plan
+    const [loop] = loopCandidates(sources(), { ...opts, amountUsd: 1_000_000 })
+    expect(loop.capacityUsd).toBeLessThan(250_000)
+    expect(loop.apyAt(1_000_000)).toBeCloseTo(loop.apyAt(125_000))
+  })
+
   it('leaves out loops between assets that are not both USD stablecoins', () => {
     const weth = reserve(2, 'WETH', { price: 3000n * USD, native: { apy: 0.03, source: 'aave' } })
     expect(loopCandidates(sources({ snapshotData: [snapshot([usdc, weth])] }), opts)).toEqual([])
@@ -137,6 +154,12 @@ describe('ptCandidates', () => {
     const [pt] = ptCandidates(sources({ snapshotData: [snapshot([usdc, r])], depths }), opts)
     expect(pt.costShare).toBeCloseTo(0.003)
     expect(pt.apyToday).toBeCloseTo(0.09 / 3)
+  })
+
+  it('leaves out a PT priced like another asset', () => {
+    const r = { ...ptReserve(NOW + 365 * DAY), token: { ...ptReserve(0).token, symbol: 'PT-kHYPE-25MAR2027' }, price: 40n * USD }
+    const depths = new Map([[depthKey(base.chain.id, r.pt!.pt), { buyUsd: 1e6, sellUsd: 1e6 }]])
+    expect(ptCandidates(sources({ snapshotData: [snapshot([usdc, r])], depths }), opts)).toEqual([])
   })
 
   it('needs a Pendle pool measured, a market and an APY, and no maturity passed', () => {

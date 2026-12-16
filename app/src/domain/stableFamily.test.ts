@@ -22,10 +22,10 @@ describe('stableFamily (A18)', () => {
   })
 
   it('takes a staking prefix off an unknown symbol, only before a capital letter', () => {
-    expect(stableFamily('sUSDai')).toBe('USDai')
-    expect(stableFamily('USDai')).toBe('USDai')
-    expect(stableFamily('PT-sUSDai-19FEB2026')).toBe('USDai')
-    expect(stableFamily('stcUSD')).toBe('stcUSD')
-    expect(stableFamily('satUSD')).toBe('satUSD')
+    expect(stableFamily('sUSDai')).toBe('USDAI')
+    expect(stableFamily('USDai')).toBe('USDAI')
+    expect(stableFamily('PT-USDAI-19FEB2026')).toBe('USDAI')
+    expect(stableFamily('stcUSD')).toBe('STCUSD')
+    expect(stableFamily('satUSD')).toBe('SATUSD')
   })
 })

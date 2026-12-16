@@ -111,6 +111,15 @@ describe('allocate (A18)', () => {
     expect(usdOf(a, 'big')).toBeCloseTo(100_000)
   })
 
+  it('fills a room two lines share only once', () => {
+    // two loops at 4x borrow from one reserve with 90 000 $ of cash: 30 000 $ of capital in all
+    const room = [{ key: 'usdc', perUsd: 3, roomUsd: 90_000 }]
+    const a = allocate([flat('a', 0.1, { family: 'A', shares: room }), flat('b', 0.09, { family: 'B', shares: room }), flat('c', 0.02)], base)
+    expect(usdOf(a, 'a') + usdOf(a, 'b')).toBeCloseTo(30_000)
+    expect(usdOf(a, 'a')).toBeCloseTo(30_000)
+    expect(usdOf(a, 'c')).toBeCloseTo(70_000)
+  })
+
   it('keeps at most the given number of lines', () => {
     const many = Array.from({ length: 12 }, (_, i) => flat(`c${i}`, 0.05 + i / 1_000, { capacityUsd: 10_000 }))
     const a = allocate(many, { ...base, maxLines: 8 })
