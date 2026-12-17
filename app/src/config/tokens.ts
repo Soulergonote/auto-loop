@@ -26,3 +26,12 @@ export function wrappedNative(tokens: Token[] | undefined, chain: Chain): Token 
   const names = new Set([`W${sym}`, sym, ...(sym === 'POL' ? ['WMATIC', 'WPOL'] : [])])
   return tokens?.find((t) => names.has(t.symbol.toUpperCase()))
 }
+
+/** Tokens a route in two steps may go through (A13), most liquid first: the dollar stablecoins, then wrapped ether. */
+export const HUB_SYMBOLS = ['USDC', 'USDT0', 'USDT', 'USDt', 'WETH']
+
+/** The hubs among a network's known tokens, in `HUB_SYMBOLS` order, one per symbol. */
+export function hubTokens(tokens: readonly Token[] | undefined): Token[] {
+  if (!tokens) return []
+  return HUB_SYMBOLS.flatMap((s) => tokens.find((t) => t.symbol === s) ?? [])
+}

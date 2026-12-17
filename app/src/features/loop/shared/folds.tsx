@@ -2,8 +2,8 @@
 import type { ReactNode } from 'react'
 import { AGGREGATORS, type AggregatorChoice } from '../../../config'
 import { SLIPPAGES, slippageNote, type SlippageBps } from '../../../domain/slippage'
-import { legLabel, type Quote } from '../../../services/quotes/quotes'
-import { fmtAmount, fmtBps } from '../../../ui/format'
+import { HUB_TRIGGER_LOSS, legLabel, type Quote } from '../../../services/quotes/quotes'
+import { fmtAmount, fmtBps, fmtPct } from '../../../ui/format'
 import { Fold, Segmented, Steps, aggregatorLabel } from '../../../ui/primitives'
 
 /** « Réglages »: aggregator and slippage in the header (then the panel's own `extras`), the fields inside. */
@@ -31,7 +31,7 @@ export function SlippageField({ slippage, setSlippage }: { slippage: SlippageBps
   )
 }
 
-/** The legs of a routed quote (aggregator then Pendle, say), nothing for a single swap; what the GSM costs, if any. */
+/** The legs of a routed quote (aggregator then Pendle, say), nothing for a single swap; what the GSM costs, if any, or why two steps. */
 export function QuoteRoute({ quote: q }: { quote: Quote }) {
   if (!q.route) return null
   const g = q.gsm
@@ -47,7 +47,23 @@ export function QuoteRoute({ quote: q }: { quote: Quote }) {
             : 'Aucun agrégateur ne cote ce swap en direct.'}
         </p>
       )}
+      <HubNote quote={q} />
     </>
+  )
+}
+
+/** Why a quote goes through a hub (a route in two steps, A13): what the direct quote gave, if anything. */
+export function HubNote({ quote: q }: { quote: Quote }) {
+  const h = q.hub
+  if (!h) return null
+  const last = q.route?.at(-1)?.buy
+  return (
+    <p className="muted small">
+      En 2 étapes par {h.token.symbol} :{' '}
+      {h.beat && last
+        ? `le meilleur devis direct (${AGGREGATORS[h.beat.aggregator].label}, ${fmtAmount(h.beat.buyAmount, last.decimals)} ${last.symbol}) perdait plus de ${fmtPct(HUB_TRIGGER_LOSS, 1)}.`
+        : 'aucun agrégateur ne cote ce swap en direct.'}
+    </p>
   )
 }
 

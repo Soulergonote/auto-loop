@@ -28,6 +28,7 @@ import { gsmCalldata, quoteGsmBuy, quoteGsmSell } from '../../protocols/gho/gsm'
 import { getPublicClient } from '@wagmi/core'
 import { wagmiConfig } from '../../chain/wagmi'
 import { applySlippage, oracleSwapOut, type Side } from '../../domain/math'
+import { WARN_SWAP_LOSS, swapLoss } from '../../domain/economics'
 import {
   PENDLE_ROUTER_ADDRESS,
   isExpired,
@@ -53,6 +54,11 @@ export type QuoteRequest = {
   oracle: { sell: Side; buy: Side }
   /** aggregators 'best' must leave out (a wallet swap: those whose calldata the app cannot read back) */
   exclude?: AggregatorId[]
+  /**
+   * tokens a route in two steps may go through (sell → hub → buy) when the direct quote fails or loses more than
+   * `HUB_TRIGGER_LOSS` (A13); only for a contract that runs several swaps in a row (not v1, not a wallet swap)
+   */
+  hubs?: Token[]
 }
 
 export type Quote = {
@@ -81,6 +87,8 @@ export type Quote = {
    * beat (none when no aggregator could quote)
    */
   gsm?: { label: string; fee: bigint; feeToken: Token; beat?: { aggregator: AggregatorId; buyAmount: bigint } }
+  /** a route in two steps through this token (A13), and the direct quote it beat (none when it failed or was simulated) */
+  hub?: { token: Token; beat?: { aggregator: AggregatorId; buyAmount: bigint } }
 }
 
 export type RouteLeg = {
@@ -118,6 +126,95 @@ export class QuoteError extends Error {}
 const SIMULATED_COST_BPS = 15n
 
 export async function getQuote(req: QuoteRequest, signal?: AbortSignal): Promise<Quote> {
+  const hubs = hubsFor(req)
+  if (!hubs.length) return directQuote(req, signal)
+  const direct = await directQuote(req, signal).catch((e: unknown) => e as Error)
+  const live = direct instanceof Error || direct.simulated ? undefined : direct
+  if (live && swapLoss(req.sellAmount, req.oracle.sell, live.buyAmount, req.oracle.buy) <= HUB_TRIGGER_LOSS) return live
+  if (signal?.aborted) throw direct instanceof Error ? direct : new QuoteError('devis annulé')
+  const viaHub = await hubRoute(req, hubs, signal).catch((e: unknown) => e as Error)
+  if (!(viaHub instanceof Error) && (!live || viaHub.buyAmount > live.buyAmount)) {
+    return { ...viaHub, hub: { ...viaHub.hub!, beat: live && { aggregator: live.aggregator, buyAmount: live.buyAmount } } }
+  }
+  if (direct instanceof Error) throw viaHub instanceof Error ? new QuoteError(`${direct.message} ; en 2 étapes : ${viaHub.message}`) : direct
+  return direct
+}
+
+/** Above this loss at oracle prices, a direct quote is compared with the routes in two steps (the app's swap warning). */
+export const HUB_TRIGGER_LOSS = WARN_SWAP_LOSS
+/** at most this many hubs are tried: each costs two quotes per aggregator */
+const MAX_HUBS = 3
+
+/** The hubs a request may go through: none for a PT (Pendle builds its own route), a wallet swap or the mock mode. */
+function hubsFor(req: QuoteRequest): Token[] {
+  if (!req.hubs?.length || req.exclude || QUOTE_MODE === 'mock' || same(req.sell.address, req.buy.address)) return []
+  const seen = new Set<string>()
+  return req.hubs
+    .filter((h) => {
+      const k = h.address.toLowerCase()
+      if (seen.has(k) || same(h.address, req.sell.address) || same(h.address, req.buy.address)) return false
+      seen.add(k)
+      return true
+    })
+    .slice(0, MAX_HUBS)
+}
+
+/**
+ * sell → hub → buy, each step by the best aggregator; the second step sells what the first one guarantees (the rest
+ * goes back to the user with the contract's leftovers, as in a Pendle route). The hub that gives the most wins.
+ */
+async function hubRoute(req: QuoteRequest, hubs: Token[], signal?: AbortSignal): Promise<Quote> {
+  if (pendleChain(req.chainId)) {
+    const [ps, pb] = await Promise.all([readPt(req.chainId, req.sell.address), readPt(req.chainId, req.buy.address)])
+    if (ps || pb) throw new QuoteError('un PT passe par Pendle')
+  }
+  const settled = await Promise.allSettled(hubs.map((hub) => hubRouteVia(req, hub, signal)))
+  const ok = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+  if (ok.length) return ok.reduce((a, b) => (b.buyAmount > a.buyAmount ? b : a))
+  throw new QuoteError(settled.map((r, i) => `via ${hubs[i].symbol} : ${r.status === 'rejected' ? String(r.reason?.message ?? r.reason) : ''}`).join(' ; '))
+}
+
+async function hubRouteVia(req: QuoteRequest, hub: Token, signal?: AbortSignal): Promise<Quote> {
+  const first = await liveLeg({ ...req, buy: hub }, signal)
+  const second = await liveLeg({ ...req, sell: hub, sellAmount: first.minOut }, signal)
+  const legs: RouteLeg[] = [
+    {
+      via: first.aggregator,
+      router: first.router,
+      sell: req.sell,
+      buy: hub,
+      sellAmount: req.sellAmount,
+      buyAmount: first.buyAmount,
+      minOut: first.minOut,
+      data: first.data,
+    },
+    {
+      via: second.aggregator,
+      router: second.router,
+      sell: hub,
+      buy: req.buy,
+      sellAmount: first.minOut,
+      buyAmount: second.buyAmount,
+      minOut: second.minOut,
+      data: second.data,
+    },
+  ]
+  return {
+    aggregator: first.aggregator,
+    router: second.router,
+    data: second.data,
+    sellAmount: req.sellAmount,
+    buyAmount: second.buyAmount,
+    minOut: second.minOut,
+    simulated: false,
+    fetchedAt: Date.now(),
+    route: legs,
+    hub: { token: hub },
+  }
+}
+
+/** The quote without the routes in two steps: Pendle for a PT, the GSM next to the aggregators for GHO, else the aggregators. */
+async function directQuote(req: QuoteRequest, signal?: AbortSignal): Promise<Quote> {
   if (QUOTE_MODE !== 'mock' && pendleChain(req.chainId)) {
     const [ps, pb] = await Promise.all([readPt(req.chainId, req.sell.address), readPt(req.chainId, req.buy.address)])
     if (ps || pb) {

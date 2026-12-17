@@ -13,6 +13,7 @@ export function useQuote(req: QuoteRequest | undefined) {
       req?.sellAmount.toString(),
       req?.taker,
       req?.slippageBps.toString(),
+      req?.hubs?.map((h) => h.address).join(),
     ],
     queryFn: ({ signal }) => getQuote(req!, signal),
     enabled: !!req && req.sellAmount > 0n,

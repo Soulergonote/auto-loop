@@ -24,7 +24,8 @@ import { hfThresholds, hfTone } from '../../../ui/tone'
 import { Banners, Card, Fold, LeverageSlider, LoopLayout, QuoteCompare, Metric, NA, Summary, TxResult } from '../../../ui/primitives'
 import { type SlippageBps, pairKind, reserveAsset, useSlippage } from '../../../domain/slippage'
 import { signBlocker } from '../shared/signing'
-import { SettingsFold, SlippageField, StepsFold } from '../shared/folds'
+import { HubNote, SettingsFold, SlippageField, StepsFold } from '../shared/folds'
+import { useHubs } from '../../../services/quotes/useHubs'
 
 type Props = {
   reserves: Reserves
@@ -197,6 +198,8 @@ function ClosePanelInner(p: {
   toSell = pt && full && ptExpired ? user.aTokenBalance : (toSell * BigInt(Math.round(sellScale * 1e6))) / 1_000_000n
   if (toSell > user.aTokenBalance) toSell = user.aTokenBalance
 
+  // a route in two steps when the direct one is missing or costly (A13): not for the v1 contract, a single swap
+  const hubs = useHubs(market.chain.id, market.executorVersion !== 1)
   const quoteReq =
     repay > 0n
       ? {
@@ -208,6 +211,7 @@ function ClosePanelInner(p: {
           taker: market.quoteTaker,
           slippageBps: BigInt(slippage),
           oracle: { sell: C.side, buy: D.side },
+          hubs,
         }
       : undefined
   const quote = useQuote(quoteReq)
@@ -475,6 +479,7 @@ function ClosePanelInner(p: {
                 .
               </p>
             )}
+            <HubNote quote={q} />
             {preview && (
               <dl className="preview">
                 <dt>Routeur</dt>

@@ -59,23 +59,36 @@ jobs:
         run: curl -fsS --max-time 30 -o public/scanner.json "https://${OWNER,,}.github.io/${{ github.event.repository.name }}/scanner.json"
         env:
           OWNER: ${{ github.repository_owner }}
+      # A13: and the exit readings already online
+      - name: Relevés de sortie en ligne
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        run: curl -fsS --max-time 30 -o public/exits.json "https://${OWNER,,}.github.io/${{ github.event.repository.name }}/exits.json"
+        env:
+          OWNER: ${{ github.repository_owner }}
       # D1: what the Scanner reads, read from here and published with the site; a failure publishes without it
       - name: Instantané du Scanner
         if: steps.live.outcome != 'success'
         run: npm run snapshot
         continue-on-error: true
         timeout-minutes: 10
+      # A13: plus, once a day, the exit of every position of the addresses in the repository variable EXIT_WALLETS
+      # (Settings → Secrets and variables → Actions → Variables); exits.json is rebuilt at every run for the site
       - name: Historique maison (branche data, un relevé par jour)
         if: github.event_name != 'workflow_run' && hashFiles('app/public/scanner.json') != ''
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 15
         env:
           DATA: ${{ runner.temp }}/data
+          EXIT_WALLETS: ${{ vars.EXIT_WALLETS }}
+          VITE_ONEINCH_API_KEY: ${{ secrets.ONEINCH_API_KEY }}
         run: |
           if git fetch --depth=1 origin data:data; then git worktree add "$DATA" data; else git worktree add --orphan -b data "$DATA"; fi
           npx vite-node scripts/scanner-history.ts public/scanner.json "$DATA/history"
+          npx vite-node scripts/exit-history.ts "$DATA" public/exits.json || echo 'relevé de sortie en échec'
           cd "$DATA"
           git add history
+          if [ -d exits ]; then git add exits; fi
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Historique du Scanner $(date -u +%F)"
             git push origin data
@@ -84,7 +97,7 @@ jobs:
         env:
           # public by design: it ends up in the bundle (free key, only its quota at stake)
           VITE_ONEINCH_API_KEY: ${{ secrets.ONEINCH_API_KEY }}
-      # pull request previews (preview.yml) live under pr-<N>/, each with the real site's Scanner snapshot
+      # pull request previews (preview.yml) live under pr-<N>/, each with the real site's Scanner snapshot and exit readings
       - name: Aperçus des PR (branche previews)
         continue-on-error: true
         env:
@@ -97,6 +110,7 @@ jobs:
             n=$(basename "$d")
             cp -r "$d" "dist/$n"
             if [ -f dist/scanner.json ]; then cp dist/scanner.json "dist/$n/scanner.json"; fi
+            if [ -f dist/exits.json ]; then cp dist/exits.json "dist/$n/exits.json"; fi
           done
           ls -d dist/pr-* 2>/dev/null || echo 'aucun aperçu'
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
