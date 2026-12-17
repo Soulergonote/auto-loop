@@ -26,7 +26,7 @@ import { erc20Abi, morphoAbi, morphoIrmAbi, morphoOracleAbi } from '../../chain/
 import type { MorphoNetDef, MorphoOnchainSource } from '../../config'
 import { tokenPrices } from './api'
 import { llamaQuotes, tokenKey } from '../../services/yield/copies'
-import { marketId, rateToApy, UNLISTED_MIN_SUPPLY_USD, type MarketParams, type MorphoMarket } from './markets'
+import { marketId, rateToApy, supplyApyOf, UNLISTED_MIN_SUPPLY_USD, type MarketParams, type MorphoMarket } from './markets'
 
 const CREATE_MARKET = parseAbiItem(
   'event CreateMarket(bytes32 indexed id, (address loanToken, address collateralToken, address oracle, address irm, uint256 lltv) marketParams)',
@@ -120,6 +120,8 @@ export type OnchainRow = {
   /** oracle price, loan units per collateral unit x 1e36 */
   price?: bigint
   borrowRate?: bigint
+  /** share of the interest kept by Morpho's fee recipient, WAD */
+  fee?: bigint
 }
 type TokenInfo = { address: Address; symbol: string; decimals: number }
 
@@ -171,6 +173,7 @@ export function buildOnchainMarkets(
       loanUsd,
       lltv: Number(p.lltv) / 1e18,
       borrowApy: r.borrowRate !== undefined ? rateToApy(r.borrowRate) : 0,
+      supplyApy: r.borrowRate !== undefined && r.fee !== undefined ? supplyApyOf(r.borrowRate, r.totalBorrowAssets, r.totalSupplyAssets, r.fee) : undefined,
       liquidity,
       liquidityUsd: toUsd(liquidity),
       borrowUsd: toUsd(r.totalBorrowAssets),
@@ -279,6 +282,7 @@ export async function readMarketsOnchain(chainId: number, morpho: Address, entri
     totalBorrowAssets: m[2],
     price: res[off + 2 * i].result as bigint | undefined,
     borrowRate: res[off + 2 * i + 1].result as bigint | undefined,
+    fee: m[5],
   }))
   const quotes = await llamaQuotes(tokenAddrs.map((address) => ({ chainId, address })))
   const usd = new Map([...quotes].map(([k, v]) => [k, v.price]))

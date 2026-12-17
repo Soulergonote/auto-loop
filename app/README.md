@@ -59,6 +59,23 @@ Liste dans `src/config/aave.ts` (`MARKETS`), adresses des pools tirées de `@bgd
 
 **Aave v4 dans le Scanner** : les paires d'Aave v4 (Ethereum, Avalanche, Arc, Base) sont listées sous « Tous » et « Aave » avec le nom du spoke, et s'ouvrent dans la Boucle (section « Aave v4 »). Une seule requête à l'API publique d'Aave (`api.v4.aave.com/graphql`, sans clé, `src/protocols/aavev4/reserves.ts`) donne toutes les réserves ; `src/features/scanner/v4Scan.ts` apparie collatéraux et dettes d'un même spoke, au levier L = HF / (HF − facteur de collatéral), plafonné comme les curseurs. Coût de l'emprunt = taux de base × (1 + prime de risque du collatéral, `collateralRisk`) ; rendement du collatéral = taux de dépôt + rendement propre donné par l'API ; bonus Merkl des deux jambes comptés sans vérifier leurs conditions ; un PT est signalé « rendement du token non compté ». L'étiquette « non exécutable » ne reste que là où aucun agrégateur ne cote.
 
+## Taux du dollar
+
+L'onglet « Taux » (`#taux`, A19, 16/12/2026, `src/features/rates/`) montre sur une page tous les taux en dollars que l'app lit, en lecture seule. Une ligne par taux, toutes de la même forme (`src/domain/dollarRates.ts`) ; « dollar » = `isUsdStable` (prix entre 0,95 et 1,35 $, symbole d'aucune autre devise). Taux des protocoles en APY, hors bonus Merkl et hors rendement propre des tokens (le Scanner les compte).
+
+| Type | Source | Prêter | Emprunter | Taille |
+|---|---|---|---|---|
+| Variable | Aave v3 et SparkLend, réserves en dollars actives, non gelées, empruntables | taux de dépôt | taux d'emprunt | dépôts de la réserve |
+| Variable | Aave v4, réserves en dollars empruntables, par spoke | taux de dépôt | taux de base, sans prime de risque | liquidité + dette du hub |
+| Variable | Morpho Blue, marchés listés d'un même stable sur un réseau, regroupés | médiane pondérée par les dépôts du taux de dépôt (emprunt × utilisation × (1 − frais), frais lus on-chain) | médiane pondérée par la dette | dépôts des marchés |
+| Épargne | taux publiés on-chain (DSR, SSR, STR, ASR ; stUSDS signalé « capital à risque ») | taux publié | — | — |
+| Fixe | PT Pendle non échus remboursés en dollars (actif de référence de l'API Pendle), `src/protocols/pendle/api.ts` | APY implicite | — | liquidité du pool |
+| Fixe | Morpho Midnight, carnets de l'API Morpho (`/v0/midnight/books`), `src/protocols/morpho/midnight.ts` | ask la plus basse | bid la plus haute | montant de l'offre |
+
+Morpho est pris à la médiane et non à la moyenne : le 16/12/2026, un marché USDC de 27 k$ à 100 % d'utilisation payait 297 995 % et tirait la moyenne d'Ethereum à 15 % (médiane : 3,1 %). Midnight : une unité rend 1 token à l'échéance, donc APY = (1 / prix)^(365 j / durée restante) − 1 ; carnets et PT à moins de 7 jours de l'échéance ignorés (un taux annuel sur quelques jours bouge à chaque échange) ; par réseau, token et échéance, chaque côté garde la meilleure offre d'au moins la taille minimale choisie, avec les collatéraux de son carnet (le risque du prêteur), le token prêté lui-même mis à part. Tokens de Midnight identifiés par DefiLlama (symbole, prix, décimales).
+
+La page : filtres stable, réseau et taille minimale (Toutes, 100 k$, 1 M$ ; 100 k$ par défaut ; retenus dans le navigateur, `auto-loop.rates`), quatre repères (meilleur dépôt et emprunt le moins cher, en variable et en fixe), courbe des taux (`src/ui/RateCurve.tsx` : variable et épargne dans la colonne d'aujourd'hui, prêter à gauche en points pleins, emprunter à droite en anneaux couleur du thème ; fixes à leur échéance ; un taux plus de deux fois au-dessus du 90e centile est épinglé en haut avec une flèche ; survol ou toucher pour la source ; table pour lecteurs d'écran), grille réseaux × stables (les 5 stables les plus présents, meilleur réseau de chaque colonne en gras) et table triable de tous les taux. Aave v3, Aave v4 et Morpho passent par les mêmes requêtes que le Scanner, donc l'instantané horaire sert aussi ici ; Pendle, Midnight et les taux publiés sont lus en direct.
+
 ## Rewards Merkl
 
 Les APY ajoutent les campagnes Merkl en cours sur Aave (`api.merkl.xyz/v4/opportunities`, sans clé) : rewards de dépôt sur l'aToken du collatéral, rewards d'emprunt sur le jeton de dette. Une campagne n'est comptée que si elle nomme l'adresse de l'aToken ou du jeton de dette ; sinon elle est ignorée. Les conditions d'éligibilité propres à certaines campagnes ne sont pas vérifiées. Si l'API ne répond pas, l'interface le dit et affiche les APY sans bonus.
@@ -69,7 +86,7 @@ Les APY ajoutent les campagnes Merkl en cours sur Aave (`api.merkl.xyz/v4/opport
 
 Les APY comptent aussi le rendement propre des tokens à rendement (wstETH, weETH, sUSDe, syrupUSDC, sUSDS, sDAI…), qu'Aave et Morpho intègrent au prix mais n'affichent pas comme un taux. Il est pris à la source la plus récente qui connaît le token (`src/services/yield/tokenYield.ts`), dans cet ordre :
 
-1. taux publié on-chain par le contrat du token (sDAI : DSR, sUSDS : SSR, stUSDS : STR) ;
+1. taux publié on-chain par le contrat du token (sDAI : DSR, sUSDS : SSR, stUSDS : STR, sGHO : ASR, ce dernier un taux nu par seconde composé en continu, ajouté le 16/12/2026) ;
 2. hausse du prix de part d'un coffre ERC-4626 sur 7 jours (`convertToAssets` maintenant et 7 jours avant, lu par un RPC d'archive sans clé, `ARCHIVE_RPCS` dans `src/config/rpc.ts`) pour les coffres qu'aucune API ne suit : savUSD, wsrUSD, syrupUSDG, yoUSD, et depuis le 26/11/2026 syrupUSDC, syrupUSDT, sDOLA, weETH (`getRate`), v-wmtUSDC/USDT/WBTC, que donnait l'ancienne API GraphQL de Morpho ;
 3. rendement sous-jacent que montre l'API Pendle quand Pendle a un marché sur le token ;
 4. pour une réserve Aave, à défaut : l'adaptateur de prix « CAPO » d'Aave (`getSourceOfAsset` sur l'oracle), dont la hausse entre le relevé (`getSnapshotRatio`, `getSnapshotTimestamp`) et le taux actuel (`getRatio`), annualisée, donne une moyenne parfois sur plusieurs mois (`src/services/yield/nativeYield.ts`, relevé de moins de 7 jours ignoré).
@@ -248,7 +265,7 @@ Chaque appel (`/prices` et `/transactions`) passe `partner=auto-loop` : sans ce 
 
 ## Test de bout en bout sur fork de Base
 
-Depuis le 10/11/2026 l'app s'ouvre sur le Scanner (ou sur Positions quand un portefeuille se reconnecte) et chaque écran a son adresse (`#boucle`, `#scanner`, `#positions`) : `run.cjs` ouvre `#boucle`. Le contrat manquant se déploie par le bouton du résumé, qui enchaîne connexion, réseau, déploiement puis l'action de l'écran. Testé le 10/11/2026 sur fork : déploiement par ce bouton, ouverture 3x de 1 WETH, réduction à 2x et fermeture totale (`AGG=Velora SLIP='0,5 %'` à l'époque ; depuis le 12/11/2026 le choix 0,5 % n'existe plus, prendre `SLIP='1 %'`).
+Depuis le 10/11/2026 l'app s'ouvre sur le Scanner (ou sur Positions quand un portefeuille se reconnecte) et chaque écran a son adresse (`#boucle`, `#scanner`, `#taux`, `#positions`) : `run.cjs` ouvre `#boucle`. Le contrat manquant se déploie par le bouton du résumé, qui enchaîne connexion, réseau, déploiement puis l'action de l'écran. Testé le 10/11/2026 sur fork : déploiement par ce bouton, ouverture 3x de 1 WETH, réduction à 2x et fermeture totale (`AGG=Velora SLIP='0,5 %'` à l'époque ; depuis le 12/11/2026 le choix 0,5 % n'existe plus, prendre `SLIP='1 %'`).
 
 Testé le 01/11/2026 avec le contrat sans owner : déploiement par le bouton de l'app (`NO_DEPLOY=1 bash e2e/fork.sh`, puis `node e2e/run.cjs deploy d`), puis ouverture 3x et fermeture totale avec ce contrat (`EXECUTOR=0x… node e2e/run.cjs open o`). Une adresse qui n'est pas le contrat (ex. WETH) est refusée.
 
@@ -300,14 +317,15 @@ Chaque dossier de `src/` a un rôle unique ; les dépendances vont de haut en ba
 | `features/loop/aavev4/` | Écran Boucle Aave v4 : `V4View.tsx` (spoke, réserves), `V4OpenPanel`, `V4ClosePanel`, `V4SwapCollateralPanel`, `V4SwapDebtPanel`, `V4RefinancePanel`, étapes d'activation (`setup.ts`). |
 | `features/loop/morpho/` | Écran Boucle Morpho : `MorphoView.tsx`, `MorphoOpenPanel`, `MorphoClosePanel`, `MorphoRollPanel`. |
 | `features/loop/shared/` | Blocs communs aux trois : risques, campagnes Merkl, prix du PT, déploiement du contrat, choix du token, blocs Réglages / Route / Étapes (`folds.tsx`), calcul de « Fermer ou réduire » d'une paire isolée (`useCloseSizing.ts`, Morpho et Aave v4). |
+| `features/rates/` | Écran Taux (A19) : `DollarRates.tsx`, lignes de chaque protocole (`rows.ts`), filtres retenus (`prefs.ts`). |
 | `features/positions/` | Écran Positions : positions Aave v3, Aave v4 et Morpho, historique et gain réel (`history.ts`). |
 | `protocols/aave/` | Lecture du marché (`useMarket.ts`, `snapshot.ts`, `rateHistory.ts`), plans et envoi des transactions (`execute.ts`, `batch.ts`, `signatures.ts`, `swapCollateral.ts`, `swapDebt.ts`), réinvestissement Merkl (`reinvest*.ts`). |
 | `protocols/aavev4/` | Réserves des spokes (API, `reserves.ts`), paire lue on-chain (`state.ts`), positions (`positions.ts`), appels du contrat v4, permis du Taker et lots (`execute.ts`), refinancement vers ou depuis un autre spoke, Aave v3 ou Morpho (`refinance.ts`), cibles d'un changement (`switch.ts`). |
-| `protocols/morpho/` | Marchés (API vérifiée on-chain, `markets.ts`), appels du contrat Morpho (`execute.ts`). |
+| `protocols/morpho/` | Marchés (API vérifiée on-chain, `markets.ts`), appels du contrat Morpho (`execute.ts`), meilleurs taux fixes de Midnight (`midnight.ts`, lecture seule). |
 | `protocols/common.ts` | Ce que les appels des trois contrats partagent : étapes de swap, garde (health factor minimum, échéance de 20 minutes), devis réel exigé. |
-| `protocols/pendle/` | PT : marchés, devis RouterStatic, calldata du routeur, échéances (`pt.ts`) ; profondeur du pool à 0,5 % d’impact, comptée dans la capacité du Scanner (`depth.ts`). |
+| `protocols/pendle/` | PT : marchés, devis RouterStatic, calldata du routeur, échéances (`pt.ts`) ; liste des marchés de l'API Pendle et PT en dollars (`api.ts`) ; profondeur du pool à 0,5 % d’impact, comptée dans la capacité du Scanner (`depth.ts`). |
 | `services/` | Données tierces : devis Velora / KyberSwap / 1inch (`quotes/`), Merkl, rendement propre des tokens (`yield/`) ; récapitulatif de signature (`recap/`). |
-| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), stress test combiné (`stress.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`). |
+| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), stress test combiné (`stress.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`), taux du dollar (`dollarRates.ts`). |
 | `chain/` | Portefeuille et contrats : ABI, config wagmi, seul accès au portefeuille avec son récapitulatif (`wallet.ts`), déploiement CREATE2, lots EIP-5792 (`batch.ts`), envoi d'une transaction (`send.ts`), erreurs lisibles (`tx.ts`), soldes du portefeuille, lecture du résultat d'une transaction. |
 | `ui/` | Composants de la charte (`primitives.tsx`, `Picker`, bouton de résumé `gate.tsx`), formats (`format.ts`) et couleurs (`tone.ts`). |
 | `config/` | Un fichier par sujet : marchés Aave, réseaux Morpho, Pendle, agrégateurs, RPC, contrats, variables d'environnement. |

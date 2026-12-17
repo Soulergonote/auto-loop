@@ -12,6 +12,7 @@ import { decodeFunctionData, encodeFunctionData, getAddress, parseAbi, zeroAddre
 import { readContract, readContracts } from '@wagmi/core'
 import { wagmiConfig } from '../../chain/wagmi'
 import type { NativeYield } from '../../services/yield/nativeYield'
+import { PENDLE_API } from './api'
 import { PENDLE_FACTORIES, PENDLE_MARKETS, PENDLE_PY_ORACLE, PENDLE_ROUTER, PENDLE_ROUTER_STATIC, pendleChain, type Token } from '../../config'
 
 export const ptAbi = parseAbi([
@@ -232,8 +233,6 @@ export function pendleCalldataProblem(
 // ---------------------------------------------------------------------------------------------
 // On-chain reads
 // ---------------------------------------------------------------------------------------------
-
-const PENDLE_API = 'https://api-v2.pendle.finance/core'
 
 /** Markets Pendle's API lists as active on the chain; [] when it does not answer (CORS, network). Checked on-chain after. */
 async function apiMarkets(chainId: number): Promise<Address[]> {

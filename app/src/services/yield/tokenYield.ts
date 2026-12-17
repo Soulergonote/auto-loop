@@ -2,7 +2,7 @@
  * Current intrinsic yield of yield-bearing tokens (sUSDe, syrupUSDC, sUSDS, wstETH…), from the freshest source that
  * knows the token. Sources, best first:
  *
- * 1. `rate`: the rate the token's contract publishes (sDAI, sUSDS, stUSDS), read on-chain, see ONCHAIN_RATES.
+ * 1. `rate`: the rate the token's contract publishes (sDAI, sUSDS, stUSDS, sGHO), read on-chain, see ONCHAIN_RATES.
  * 2. `vault`: growth of an ERC-4626 vault's share price over the last 7 days, read on-chain (savUSD, wsrUSD…), see VAULTS.
  * 3. `pendle`: the underlying yield Pendle's API shows for the token when Pendle has a market on it (recent average).
  *
@@ -18,12 +18,12 @@ import { createPublicClient, fallback, http, isAddress, parseAbi, type Address }
 import { ARCHIVE_RPCS, PENDLE_ROUTER_STATIC, pendleChain } from '../../config'
 import { wagmiConfig } from '../../chain/wagmi'
 import type { NativeYield, YieldSource } from './nativeYield'
-import { ONCHAIN_RATES, SAME_TOKEN, VAULTS } from './yieldTokens'
+import { ONCHAIN_RATES, SAME_TOKEN, VAULTS, type OnchainRate } from './yieldTokens'
 import { findCopies, type TokenRef } from './copies'
+import { fetchPendleMarkets, type PendleApiMarket } from '../../protocols/pendle/api'
 
 const YEAR = 365 * 86_400
 const TTL_MS = 30 * 60_000
-const PENDLE_API = 'https://api-v2.pendle.finance/core'
 
 /** What a source found for one token: its yield and, for a published rate, the rate's name (DSR, SSR…). */
 export type Found = { apy: number; via?: string }
@@ -85,9 +85,25 @@ export const rayRateToApy = (perSecond: bigint) => Math.expm1(Math.log1p(Number(
 /** Annual rate compounded daily, how a vault's daily accrual adds up. */
 export const aprToApy = (apr: number) => Math.expm1(365 * Math.log1p(apr / 365))
 
-const rateAbi = parseAbi(['function dsr() view returns (uint256)', 'function ssr() view returns (uint256)', 'function str() view returns (uint256)'])
+/** A bare per-second rate in ray (sGHO), accrued at every interaction: compounded continuously. */
+export const linearRayRateToApy = (perSecond: bigint) => Math.expm1((Number(perSecond) / 1e27) * YEAR)
 
-function readOnchainRates(): Promise<SourceData> {
+/** APY of a published rate as its contract stores it (OnchainRate.fn); undefined when the value is not a rate. */
+export function onchainRateApy(fn: OnchainRate['fn'], value: bigint | undefined): number | undefined {
+  if (value === undefined) return undefined
+  if (fn === 'ratePerSecond') return value >= 0n ? linearRayRateToApy(value) : undefined
+  return value >= 10n ** 27n ? rayRateToApy(value) : undefined
+}
+
+const rateAbi = parseAbi([
+  'function dsr() view returns (uint256)',
+  'function ssr() view returns (uint256)',
+  'function str() view returns (uint256)',
+  'function ratePerSecond() view returns (uint96)',
+])
+
+/** Every published rate of ONCHAIN_RATES, by token (`rate` source; also the savings lines of the Taux page). */
+export function readOnchainRates(): Promise<SourceData> {
   return cached('rate', async () => {
     const r = await readContracts(wagmiConfig, {
       contracts: ONCHAIN_RATES.map((x) => ({ chainId: x.chainId, address: x.source, abi: rateAbi, functionName: x.fn }) as const),
@@ -95,8 +111,8 @@ function readOnchainRates(): Promise<SourceData> {
     })
     const out: SourceData = new Map()
     ONCHAIN_RATES.forEach((x, i) => {
-      const v = r[i].result as bigint | undefined
-      if (v !== undefined && v >= 10n ** 27n) out.set(tokenKey(x.chainId, x.token), { apy: rayRateToApy(v), via: x.label })
+      const apy = onchainRateApy(x.fn, r[i].result as bigint | undefined)
+      if (apy !== undefined) out.set(tokenKey(x.chainId, x.token), { apy, via: x.label })
     })
     return out
   })
@@ -145,10 +161,8 @@ function readVaultYields(chainId: number): Promise<SourceData> {
   })
 }
 
-type PendleMarket = { underlyingAsset?: { address?: string }; underlyingInterestApy?: number; liquidity?: { usd?: number } }
-
 /** Pendle markets → underlying token's yield (interest only, not reward tokens); the deepest market wins for a token. */
-export function parsePendleYields(chainId: number, markets: PendleMarket[]): SourceData {
+export function parsePendleYields(chainId: number, markets: PendleApiMarket[]): SourceData {
   const best = new Map<string, { apy: number; depth: number }>()
   for (const m of markets) {
     const a = m.underlyingAsset?.address
@@ -163,17 +177,7 @@ export function parsePendleYields(chainId: number, markets: PendleMarket[]): Sou
 
 function readPendleYields(chainId: number): Promise<SourceData> {
   if (!pendleChain(chainId)) return Promise.resolve(new Map())
-  return cached(`pendle:${chainId}`, async () => {
-    const markets: PendleMarket[] = []
-    for (let skip = 0; skip < 1_000; skip += 100) {
-      const res = await fetch(`${PENDLE_API}/v1/${chainId}/markets?is_expired=false&limit=100&skip=${skip}`, { signal: AbortSignal.timeout(8_000) })
-      if (!res.ok) break
-      const body = (await res.json()) as { total?: number; results?: PendleMarket[] }
-      markets.push(...(body.results ?? []))
-      if (!body.results?.length || markets.length >= (body.total ?? 0)) break
-    }
-    return parsePendleYields(chainId, markets)
-  })
+  return cached(`pendle:${chainId}`, async () => parsePendleYields(chainId, await fetchPendleMarkets(chainId)))
 }
 
 /** Current intrinsic yields of these tokens, by lower-cased address; tokens no source knows are left out. */

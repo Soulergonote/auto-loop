@@ -35,18 +35,21 @@ export function matchCopies(token: Quoted, candidates: Quoted[]): TokenRef[] {
   return out
 }
 
+/** What DefiLlama knows of a token: symbol, USD price, and its decimals when given. */
+export type LlamaQuote = { symbol: string; price: number; decimals?: number }
+
 /** Symbol and USD price of each token from DefiLlama, by `chainId:address`; tokens it does not know are left out. */
-export async function llamaQuotes(tokens: TokenRef[]): Promise<Map<string, { symbol: string; price: number }>> {
-  const out = new Map<string, { symbol: string; price: number }>()
+export async function llamaQuotes(tokens: TokenRef[]): Promise<Map<string, LlamaQuote>> {
+  const out = new Map<string, LlamaQuote>()
   const named = tokens.filter((t) => LLAMA_CHAIN[t.chainId])
   for (let i = 0; i < named.length; i += 40) {
     const ids = named.slice(i, i + 40).map((t) => `${LLAMA_CHAIN[t.chainId]}:${t.address.toLowerCase()}`)
     const res = await fetch(`https://coins.llama.fi/prices/current/${ids.join(',')}`, { signal: AbortSignal.timeout(8_000) }).catch(() => undefined)
     if (!res?.ok) continue
-    const body = (await res.json()) as { coins?: Record<string, { symbol?: string; price?: number }> }
+    const body = (await res.json()) as { coins?: Record<string, { symbol?: string; price?: number; decimals?: number }> }
     named.slice(i, i + 40).forEach((t, j) => {
       const c = body.coins?.[ids[j]]
-      if (c?.symbol && c.price) out.set(tokenKey(t), { symbol: c.symbol, price: c.price })
+      if (c?.symbol && c.price) out.set(tokenKey(t), { symbol: c.symbol, price: c.price, ...(typeof c.decimals === 'number' && { decimals: c.decimals }) })
     })
   }
   return out

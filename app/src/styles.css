@@ -710,3 +710,34 @@ tr.dim > td { color: var(--muted); }
 .stress { margin: var(--s3) 0; }
 .stress-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
 @media (max-width: 732px) { .stress-fields { grid-template-columns: 1fr; } }
+
+/* ---------- Taux du dollar (A19) ---------- */
+.rates-lead { margin: 0; max-width: 72ch; }
+.rates-marks .metric-sub { white-space: normal; }
+/* the curve: dots positioned in % over a plot box, labels in HTML so they keep their size */
+.ratecurve { margin: 0; }
+.ratecurve-keys { display: flex; gap: var(--s4); margin-bottom: var(--s2); color: var(--muted); }
+.ratecurve-keys > span { display: inline-flex; align-items: center; gap: 6px; }
+.ratecurve-plot { position: relative; margin: var(--s4) var(--s2) 0 52px; touch-action: pan-y; cursor: crosshair; }
+.ratecurve-grid { position: absolute; left: 0; right: 0; border-top: 1px solid var(--rule); pointer-events: none; }
+.ratecurve-y { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); font-size: var(--t-label); color: var(--muted); white-space: nowrap; }
+.ratecurve-today { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--rule); pointer-events: none; }
+.ratecurve-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--white); pointer-events: none; }
+.ratecurve-dot.lend { background: var(--ink); }
+.ratecurve-dot.borrow { background: var(--white); border: 2.5px solid var(--act); }
+.ratecurve-dot.key { position: static; margin: 0; flex: none; }
+.ratecurve-dot.on { width: 14px; height: 14px; margin: -7px 0 0 -7px; z-index: 1; }
+/* a rate above the scale: pinned to the top edge, an arrow above it */
+.ratecurve-dot.clipped::after { content: '↑'; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 1; color: var(--muted); }
+.ratecurve-tip { position: absolute; transform: translate(12px, -50%); z-index: 2; padding: var(--s1) var(--s2); font-size: var(--t-label); white-space: nowrap; background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r); box-shadow: var(--sh); pointer-events: none; }
+.ratecurve-tip.left { transform: translate(calc(-100% - 12px), -50%); }
+.ratecurve-tip.up { transform: translate(12px, -100%); }
+.ratecurve-tip.left.up { transform: translate(calc(-100% - 12px), -100%); }
+.ratecurve-x { position: relative; height: 1.6em; margin: var(--s1) var(--s2) 0 52px; }
+.ratecurve-x > span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+/* network × stable grid: scrolls sideways on a phone rather than wrapping */
+.table-scroll { overflow-x: auto; }
+.rates-grid td, .rates-grid th { white-space: nowrap; }
+.rates-grid tbody th { font-size: var(--t-body); color: var(--ink); font-weight: 600; border-bottom: 0; border-top: 1px solid var(--rule); vertical-align: top; padding: var(--s3) var(--s2); }
+.rates-grid tbody tr:first-child th { border-top: 0; }
+.rates-grid .best { font-weight: 700; }

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { aprToApy, growthToApy, parsePendleYields, pickTokenYield, rayRateToApy, tokenCopies, tokenKey, type SourceData } from './tokenYield'
+import {
+  aprToApy,
+  growthToApy,
+  linearRayRateToApy,
+  onchainRateApy,
+  parsePendleYields,
+  pickTokenYield,
+  rayRateToApy,
+  tokenCopies,
+  tokenKey,
+  type SourceData,
+} from './tokenYield'
 import { matchCopies } from './copies'
 
 const SUSDE_ETH = '0x9D39A5DE30e57443BfF2A8307A4256c8797A3497'
@@ -62,6 +73,18 @@ describe('token yields', () => {
     expect(growthToApy(10n ** 18n, 1001445000000000000n, 7 * 86_400)).toBeCloseTo(0.0782, 3)
     expect(growthToApy(10n ** 18n, 10n ** 18n, 7 * 86_400)).toBe(0)
     expect(growthToApy(0n, 10n ** 18n, 7 * 86_400)).toBeNaN()
+  })
+
+  it('reads a published rate the way its contract stores it', () => {
+    // sGHO ratePerSecond read on 16 Dec 2026: targetRate 450 bps APR, accrued continuously (4.6 % APY)
+    const sgho = 1426940639269406392n
+    expect(linearRayRateToApy(sgho)).toBeCloseTo(Math.expm1(0.045), 6)
+    expect(onchainRateApy('ratePerSecond', sgho)).toBeCloseTo(0.046, 3)
+    expect(onchainRateApy('ratePerSecond', 0n)).toBe(0)
+    // a Sky rate is 1e27 + rate: a bare rate there is not a rate
+    expect(onchainRateApy('ssr', sgho)).toBeUndefined()
+    expect(onchainRateApy('dsr', 1000000000393915525145987602n)).toBeCloseTo(0.0125, 6)
+    expect(onchainRateApy('str', undefined)).toBeUndefined()
   })
 
   it('puts a vault share price after the published rate, before Pendle', () => {
