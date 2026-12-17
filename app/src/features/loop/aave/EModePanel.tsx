@@ -23,6 +23,8 @@ type Props = {
   account: Address
   head: ReactNode
   onDone: () => void
+  /** the category to start on (A12 « Meilleur mouvement »), else none picked */
+  initialChoice?: number
 }
 
 /** Aave's label, readable: « USDe_PT_USDe_9APR2026__Stablecoins » wraps as words */
@@ -120,12 +122,12 @@ function OptionRows({
  * « Changer d'e-mode »: every eMode the account could be in, with the health factor after the switch and the tokens
  * each one accepts; one `setUserEMode` transaction, simulated before the button unlocks. The position stays open.
  */
-export function EModePanel({ reserves, account, head, onDone }: Props) {
+export function EModePanel({ reserves, account, head, onDone, initialChoice }: Props) {
   const market: Market = reserves.market
   const queryClient = useQueryClient()
   const snapshot = useQuery(snapshotQuery(market))
   const position = useQuery({ ...userPositionQuery(snapshot.data, account), enabled: !!snapshot.data, refetchInterval: 15_000 })
-  const [choice, setChoice] = useState<number>()
+  const [choice, setChoice] = useState<number | undefined>(initialChoice)
   const { busy, setBusy, result, setResult, run, trail } = useTxAction()
 
   const correlated = isCorrelated(reserves.collateral, reserves.debt)

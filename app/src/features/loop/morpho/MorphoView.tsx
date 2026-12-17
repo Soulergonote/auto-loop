@@ -33,6 +33,8 @@ export type MorphoSeed = {
   amount?: string
   /** leverage the « Fermer » slider starts at (a rebalance from Positions) */
   target?: number
+  /** « Refinancer »: the Aave v3 market (id) the position comes from (A12 « Meilleur mouvement ») */
+  from?: string
   nonce: number
 }
 
@@ -517,8 +519,8 @@ export function MorphoView({ net, networkSelect, account, aggregator, common, no
   const key = `${market.id}-${seed?.nonce ?? ''}`
   const titled = (el: ReactNode) => <SummaryTitle value={`${ptShortSymbol(market.collateral.symbol)}/${market.loan.symbol} · ${net.label}`}>{el}</SummaryTitle>
   if (tab === 'roll' && hasPosition) return titled(<MorphoRollPanel key={key} ctx={ctx} renew={rollLabel === 'Renouveler'} />)
-  if (tab === 'refinance' && canRefinance) return titled(<MorphoRefinancePanel key={key} ctx={ctx} />)
   const mine = seed?.market.id === market.id ? seed : undefined
+  if (tab === 'refinance' && canRefinance) return titled(<MorphoRefinancePanel key={key} ctx={ctx} seedFrom={mine?.from} />)
   if (tab === 'close') return titled(<MorphoClosePanel key={key} ctx={ctx} seedTarget={mine?.target} />)
   return titled(<MorphoOpenPanel key={key} ctx={ctx} seedLeverage={mine?.leverage} seedAmount={mine?.amount} />)
 }

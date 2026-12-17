@@ -33,6 +33,8 @@ export type V4Seed = {
   amount?: string
   /** leverage the « Fermer » slider starts at */
   target?: number
+  /** « Refinancer »: the Aave v3 market (id) the position comes from (A12 « Meilleur mouvement ») */
+  from?: string
   nonce: number
 }
 
@@ -479,7 +481,7 @@ export function V4View({ net, networkSelect, account, aggregator, common, notes,
   if (tab === 'close') return titled(<V4ClosePanel key={key} ctx={ctx} seedTarget={mine?.target} />)
   if (tab === 'collateral') return titled(<V4SwapCollateralPanel key={key} ctx={ctx} />)
   if (tab === 'debt') return titled(<V4SwapDebtPanel key={key} ctx={ctx} />)
-  if (tab === 'refinance') return titled(<V4RefinancePanel key={key} ctx={ctx} />)
+  if (tab === 'refinance') return titled(<V4RefinancePanel key={key} ctx={ctx} seedFrom={mine?.from} />)
   return titled(<V4OpenPanel key={key} ctx={ctx} seedLeverage={mine?.leverage} seedAmount={mine?.amount} />)
 }
 

@@ -710,3 +710,6 @@ tr.dim > td { color: var(--muted); }
 .stress { margin: var(--s3) 0; }
 .stress-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
 @media (max-width: 732px) { .stress-fields { grid-template-columns: 1fr; } }
+
+/* A12 « Meilleur mouvement »: horizon choice above the table of moves */
+.best-move-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }

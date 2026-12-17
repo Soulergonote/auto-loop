@@ -57,7 +57,10 @@ export type Pick = {
   emode: number
   leverage: number
   /** the Boucle tab to open; « close » starts its slider at `leverage` (a rebalance from Positions) */
-  tab?: 'reinvest' | 'renew' | 'close'
+  tab?: 'reinvest' | 'renew' | 'close' | 'debt' | 'swap' | 'emode'
+  /** « debt » / « swap »: the asset to move to; « emode »: the category to pick (A12, from Positions) */
+  target?: Address
+  targetEMode?: number
   /** capital to fill in, collateral units as typed text (from the Scanner's amount) */
   amount?: string
 }

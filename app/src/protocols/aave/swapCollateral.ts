@@ -70,7 +70,7 @@ const hasBit = (bitmap: bigint, id: number) => ((bitmap >> BigInt(id)) & 1n) ===
  * Collaterals the position can move to: accepted as collateral (LTV > 0, active, not frozen or paused, not isolated),
  * neither the current collateral nor the debt asset, and, for an account in eMode, part of its category.
  */
-export function swapTargets(reserves: Reserve[], from: Address, debt: Address, emode?: EModeCategory): Reserve[] {
+export function swapTargets<R extends Reserve>(reserves: R[], from: Address, debt: Address, emode?: EModeCategory): R[] {
   const same = (a: Address, b: Address) => a.toLowerCase() === b.toLowerCase()
   return reserves.filter(
     (r) =>
