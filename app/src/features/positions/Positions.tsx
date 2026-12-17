@@ -28,6 +28,7 @@ import { shares, totalGain, type GainState, type PortfolioPart } from '../../dom
 import { GainReport } from './gainReport'
 import { Shares } from '../../ui/Shares'
 import { Place } from '../../ui/Logo'
+import { UpcomingChanges, changeTag, useUpcomingChanges } from './UpcomingChanges'
 
 const READABLE = MARKETS.filter((m) => !m.soon)
 /** Totals of the protocols listed under the Aave v3 cards, as one; undefined until each has reported. */
@@ -345,7 +346,10 @@ function MarketPosition({
     snapshot.reserves.map((r) => [r.aToken.toLowerCase(), { token: r.token.address, symbol: r.token.symbol, decimals: r.config.decimals }]),
   )
   const nowPrices = new Map(snapshot.reserves.map((r) => [r.token.address.toLowerCase(), Number(r.price) / 1e8]))
-  const warnings = (pt && (isExpired(pt) || ptDays! < 14) ? 1 : 0) + s.endingSoon.length + excluded.length
+  // A14: Aave changes still to come, replayed on this position
+  const upcoming = useUpcomingChanges(market, user, holdings, eModeCategory, emode?.label, campaigns)
+  const coming = upcoming.first
+  const warnings = (pt && (isExpired(pt) || ptDays! < 14) ? 1 : 0) + s.endingSoon.length + excluded.length + (coming?.effect?.liquidates ? 1 : 0)
   return (
     <PositionCard
       title={
@@ -363,6 +367,7 @@ function MarketPosition({
         <>
           {emode && <Tag>eMode {emode.label}</Tag>}
           {pt && ptDays !== undefined && <Tag tone={ptTone === 'warn' || ptTone === 'bad' ? 'warn' : undefined}>PT · {fmtMaturity(pt.expiry)}</Tag>}
+          {coming && <Tag tone={coming.effect?.liquidates ? 'bad' : coming.effect?.hfDrops ? 'warn' : undefined}>{changeTag(coming.change)}</Tag>}
         </>
       }
       warnings={warnings}
@@ -494,6 +499,7 @@ function MarketPosition({
           </tbody>
         </table>
       </Fold>
+      <UpcomingChanges state={upcoming} network={networkName(market.label)} />
       <PositionHistory
         chain={market.chain}
         queryKey={['aave', market.id, user]}

@@ -464,6 +464,10 @@ tr.dim > td { color: var(--muted); }
 .outcome { font-size: var(--t-label); color: var(--muted); }
 .outcome-title { font-weight: 600; color: var(--ink); margin-bottom: 2px; }
 .outcome ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+/* A14: Aave changes still to come, in a position card */
+.changes { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s3); }
+.changes > li { display: flex; flex-direction: column; gap: var(--s1); }
+.change-lines { margin: 0; padding-left: var(--s4); font-size: var(--t-ui); }
 .rebalance-up { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 /* capital: one-tap shares of the wallet balance */
 .shares { display: flex; gap: var(--s1); margin-top: var(--s1); flex-wrap: wrap; }
