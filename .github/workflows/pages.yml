@@ -119,6 +119,8 @@ jobs:
 
   deploy:
     needs: build
+    # explicit: by default a job is skipped when any upstream job (bytecode, skipped on hourly and preview runs) was skipped
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     environment:
       name: github-pages
