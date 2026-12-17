@@ -1,15 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import type { Address } from 'viem'
-import { getMarket, marketPlace, networkName, type Market } from '../../config'
-import { bonusPagesQuery, merklQuery, morphoCampaignsQuery, v4BonusPage } from '../../services/merkl'
+import { marketPlace, networkName } from '../../config'
+import { bonusPagesQuery, v4BonusPage } from '../../services/merkl'
 import { aaveMarketUrl, aaveV4SpokeUrl, morphoMarketUrl, pendleMarketUrl } from '../../services/links'
 import { ExtLink } from '../../ui/ExtLink'
 import { withData } from '../../services/queryData'
-import { snapshotQuery } from '../../protocols/aave/snapshot'
 import { scanMarket, type ScanFlag } from './aaveScan'
 import { groupLines, pinFirst, spreadOf, type Group } from './scanGroups'
-import { estimatedRoundTripUsd, gainPerYearUsd, parseAmountUsd, paybackDays } from './sizing'
+import { estimatedRoundTripUsd, gainPerYearUsd, parseAmountUsd, paybackDays, tokensForUsd } from './sizing'
 import type { PairKind } from '../../domain/slippage'
 import { useDebounced } from '../../ui/useDebounced'
 import {
@@ -25,10 +24,9 @@ import {
   type Pin,
   type ScannerPrefs,
 } from './prefs'
-import { morphoMarketsQuery, type MorphoMarket } from '../../protocols/morpho/markets'
+import type { MorphoMarket } from '../../protocols/morpho/markets'
 import { scanMorpho, type MorphoScanFlag } from './morphoScan'
-import { ptInfosQuery } from '../../protocols/pendle/pt'
-import { DEPTH_IMPACT, depthKey, ptCapacityUsd, ptDepthQuery, type PtDepth, type PtProbe } from '../../protocols/pendle/depth'
+import { DEPTH_IMPACT, depthKey, ptCapacityUsd, type PtDepth } from '../../protocols/pendle/depth'
 import { fmtAddress, fmtBonusEnd, fmtDays, fmtLltv, fmtDate, fmtDollars, fmtMaturity, fmtPct, fmtX, ptShortSymbol } from '../../ui/format'
 import { Card, Fold, Notice, Segmented, Skel, Tag, useSlow } from '../../ui/primitives'
 import type { MorphoTab } from '../loop/morpho/MorphoView'
@@ -39,14 +37,13 @@ import { useSparklines, type SeriesSource } from './sparklines'
 import { Sparkline } from '../../ui/Sparkline'
 import { Logo, Place } from '../../ui/Logo'
 import { Picker } from '../../ui/Picker'
-import { networkProgress, sourceStatus } from './sources'
-import { AAVE_V4_CHAINS, executorRouters, v4NetOfSpoke } from '../../config'
+import { sourceStatus } from './sources'
+import { useScanSources } from './useScanSources'
+import { executorRouters, v4NetOfSpoke } from '../../config'
 import type { V4Seed } from '../loop/aavev4/V4View'
-import { v4ReservesQuery } from '../../protocols/aavev4/reserves'
 import { scanV4 } from './v4Scan'
 import { apyLines, type ApyParts } from '../../domain/apyParts'
-import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
-import { scannerSnapshotAt } from '../../services/scannerSnapshot'
+import { SCANNABLE, SCANNABLE_MORPHO } from './snapshotPlan'
 import { stabilityStats } from '../../domain/apyHistory'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
@@ -60,12 +57,6 @@ export type Pick = {
   tab?: 'reinvest' | 'renew' | 'close'
   /** capital to fill in, collateral units as typed text (from the Scanner's amount) */
   amount?: string
-}
-
-/** USD → collateral amount to prefill, 6 significant digits; oracle price in 8 decimals */
-const tokensFor = (usd: number, price: bigint) => {
-  const n = usd / (Number(price) / 1e8)
-  return Number.isFinite(n) && n > 0 ? String(Number(n.toPrecision(6))) : undefined
 }
 
 const HFS = SCAN_HFS
@@ -288,52 +279,8 @@ export function Scanner({
   // network and protocol are separate filters; only what they leave is read
   const networks = networksOf(protocol)
   const chain = networks.some((n) => n.chainId === scope) ? scope : 'all'
-  const markets: Market[] = useMemo(
-    () => (protocol === 'morpho' ? [] : SCANNABLE.filter((m) => chain === 'all' || m.chain.id === chain)).map((m) => getMarket(m.id)),
-    [protocol, chain],
-  )
-  const morphoNets = useMemo(() => (protocol === 'aave' ? [] : SCANNABLE_MORPHO.filter((n) => chain === 'all' || n.chain.id === chain)), [protocol, chain])
-  // `.data` of each keeps its identity until some data really changes: the rows below are recomputed only then
-  const { queries: snapshots, data: snapshotData } = useQueries({ queries: markets.map((m) => snapshotQuery(m)), combine: withData })
-  const { queries: morphoLists, data: morphoListData } = useQueries({
-    queries: morphoNets.map((n) => morphoMarketsQuery(n.chain.id, false)),
-    combine: withData,
-  })
-  // a PT's yield is its Pendle implied APY: read for the PT collaterals of each network's listed markets
-  const ptTokens = morphoListData.map(ptTokensOf)
-  // M7: Merkl campaigns on Morpho the API does not count (collateral; borrow too where the network is read on-chain)
-  const { queries: morphoMerklQs, data: morphoMerklData } = useQueries({
-    queries: morphoNets.map((n) => morphoCampaignsQuery(n.chain.id)),
-    combine: withData,
-  })
-  const { queries: ptQueries, data: morphoPts } = useQueries({ queries: morphoNets.map((n, i) => ptInfosQuery(n.chain.id, ptTokens[i])), combine: withData })
-  // Aave v4, read-only (O3): one request for every spoke of the chains the filters leave
-  const v4Chains = useMemo(() => (protocol === 'morpho' ? [] : AAVE_V4_CHAINS.filter((id) => chain === 'all' || id === chain)), [protocol, chain])
-  const v4 = useQuery(v4ReservesQuery(v4Chains))
-  // one Merkl query per chain (Ethereum Core and Prime share it)
-  const chainIds = useMemo(() => [...new Set(markets.map((m) => m.chain.id))], [markets])
-  const { queries: merkl, data: merklData } = useQueries({ queries: chainIds.map((id) => merklQuery(id)), combine: withData })
+  const { morphoNets, chainIds, snapshotData, merklData, morphoListData, morphoPts, morphoMerklData, v4Data, depths, reading } = useScanSources(protocol, chain)
   const targetHf = Number(hfText)
-  // M2: the Pendle pool of every PT collateral the rows may show, measured once per network
-  const ptProbes = useMemo(() => {
-    const byChain = new Map<number, Map<string, PtProbe>>()
-    const add = (chainId: number, probe: PtProbe) => {
-      const m = byChain.get(chainId) ?? new Map<string, PtProbe>()
-      m.set(probe.pt.pt.toLowerCase(), probe)
-      byChain.set(chainId, m)
-    }
-    for (const s of snapshotData)
-      for (const r of s?.reserves ?? []) if (r.pt) add(s!.market.chain.id, { pt: r.pt, ptUsd: Number(r.price) / 1e8, ptDecimals: r.token.decimals })
-    morphoNets.forEach((n, i) => {
-      for (const m of morphoListData[i] ?? []) {
-        const pt = morphoPts[i]?.get(m.collateral.address.toLowerCase())
-        if (pt) add(n.chain.id, { pt, ptUsd: m.collateralUsd, ptDecimals: m.collateral.decimals })
-      }
-    })
-    return [...byChain].map(([chainId, m]) => ({ chainId, probes: [...m.values()] }))
-  }, [snapshotData, morphoNets, morphoListData, morphoPts])
-  const { data: depthData } = useQueries({ queries: ptProbes.map((c) => ptDepthQuery(c.chainId, c.probes)), combine: withData })
-  const depths = useMemo(() => new Map(depthData.flatMap((m) => (m ? [...m] : []))), [depthData])
 
   // the parent's handlers are new at every render: the rows call the latest ones without being rebuilt for them
   const picks = useRef({ onPick, onPickMorpho, onPickV4 })
@@ -421,7 +368,7 @@ export function Scanner({
               debt: r.debt.token.address,
               emode: r.emode?.id ?? 0,
               leverage: r.leverage,
-              amount: amountUsd !== undefined ? tokensFor(amountUsd, r.collateral.price) : undefined,
+              amount: amountUsd !== undefined ? tokensForUsd(amountUsd, r.collateral.price) : undefined,
             }),
         })
       }
@@ -489,7 +436,7 @@ export function Scanner({
         })
       }
     })
-    for (const r of v4.data ? scanV4(v4.data, { targetHf, equityUsd: amountUsd }) : []) {
+    for (const r of v4Data ? scanV4(v4Data, { targetHf, equityUsd: amountUsd }) : []) {
       const C = r.collateral
       const D = r.debt
       // executable where the spoke has position managers known to the app and an aggregator quotes on the chain
@@ -546,13 +493,13 @@ export function Scanner({
                 debtId: D.reserveId,
                 tab: 'open',
                 leverage: r.leverage,
-                amount: amountUsd !== undefined ? tokensFor(amountUsd, C.price) : undefined,
+                amount: amountUsd !== undefined ? tokensForUsd(amountUsd, C.price) : undefined,
               })
           : undefined,
       })
     }
     return out.sort((a, b) => b.apy - a.apy)
-  }, [snapshotData, merklData, chainIds, morphoNets, morphoListData, morphoPts, morphoMerklData, targetHf, amountUsd, v4.data, depths])
+  }, [snapshotData, merklData, chainIds, morphoNets, morphoListData, morphoPts, morphoMerklData, targetHf, amountUsd, v4Data, depths])
 
   // Merkl pages of the Morpho and Aave v4 bonuses, read only on the chains that have one
   const bonusChains = useMemo(
@@ -646,16 +593,8 @@ export function Scanner({
       </button>
     </th>
   )
-  const loading = snapshots.filter((q) => q.isPending).length + morphoLists.filter((q) => q.isPending).length
+  const { loading, failed, merklFailed, retry, progress } = reading
   const slow = useSlow(loading > 0)
-  const failed = [
-    ...markets.filter((_, i) => snapshots[i].isError).map((m) => m.label),
-    ...morphoNets.filter((_, i) => morphoLists[i].isError).map((n) => `Morpho · ${n.label}`),
-  ]
-  const merklFailed = [
-    ...new Set([...chainIds.filter((_, i) => merkl[i].isError), ...morphoNets.filter((_, i) => morphoMerklQs[i].isError).map((n) => n.chain.id)]),
-  ]
-  const retry = () => [...snapshots, ...morphoLists].forEach((q) => (q.isError || q.isPending) && void q.refetch())
   const [opened, setOpened] = useState<string>()
   // J3: 30-day mini-curve of each shown line (A6: of every filtered line, to sort on them); per-network progress
   // while reading. I7: what was read, what did not answer
@@ -699,24 +638,14 @@ export function Scanner({
       </td>
     </tr>
   ))
-  const progress = networkProgress([
-    ...markets.map((m, i) => ({ label: networkName(m.label), pending: snapshots[i].isPending, failed: snapshots[i].isError })),
-    ...morphoNets.map((n, i) => ({ label: n.label, pending: morphoLists[i].isPending, failed: morphoLists[i].isError })),
-  ])
-  // D1: networks still shown from the hourly snapshot (their live read not back yet)
-  const snapAt = scannerSnapshotAt()
-  const fromSnapshot = new Set([
-    ...markets.filter((_, i) => snapAt !== undefined && snapshots[i].dataUpdatedAt === snapAt).map((m) => networkName(m.label)),
-    ...morphoNets.filter((_, i) => snapAt !== undefined && morphoLists[i].dataUpdatedAt === snapAt).map((n) => n.label),
-  ])
   const status = sourceStatus({
-    snapshot: snapAt !== undefined ? { at: snapAt, networks: fromSnapshot.size } : undefined,
+    snapshot: reading.snapshot,
     networks: progress,
-    readAt: Math.max(0, ...snapshots.map((q) => q.dataUpdatedAt), ...morphoLists.map((q) => q.dataUpdatedAt)),
+    readAt: reading.readAt,
     silent: [
-      ptQueries.some((q) => q.isError) && 'Pendle',
+      reading.pendleFailed && 'Pendle',
       charts.isError && 'DefiLlama',
-      v4.isError && 'Aave v4',
+      reading.v4Failed && 'Aave v4',
       sparks.failed.aave && 'historique Aave',
       sparks.failed.morpho && 'historique Morpho',
     ],
@@ -818,13 +747,7 @@ export function Scanner({
             </button>
           </Notice>
         )}
-        {merklFailed.length > 0 && (
-          <Notice>
-            Merkl indisponible pour{' '}
-            {merklFailed.map((id) => markets.find((m) => m.chain.id === id)?.chain.name ?? morphoNets.find((n) => n.chain.id === id)?.label).join(', ')} : APY
-            sans bonus là-bas.
-          </Notice>
-        )}
+        {merklFailed.length > 0 && <Notice>Merkl indisponible pour {merklFailed.map(reading.chainLabel).join(', ')} : APY sans bonus là-bas.</Notice>}
         {filter === 'all' && targetHf < 1.2 && (
           <Notice tone="bad">Un health factor de {hf} sur une paire non corrélée se fait liquider au premier mouvement de prix.</Notice>
         )}
