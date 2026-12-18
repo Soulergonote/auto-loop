@@ -38,6 +38,7 @@ export function v2Routers(chainId: number, without: RouterChange[] = []): { id: 
 /**
  * Router lists of earlier shared contracts, newest first: adding a router changes the CREATE2 address, so a shared
  * contract deployed before (same code, fewer routers) is still found at its old address. Before the GSM adapter
- * (2026-12-05), before Tycho (2026-11-27).
+ * (2026-12-05). Tycho, added 2026-11-27 and removed 2026-12-18 (Fynd hack) before any shared contract whitelisted
+ * it, brought the current list back to the one before it.
  */
-export const SHARED_BEFORE: RouterChange[][] = [['gsm'], ['gsm', 'tycho']]
+export const SHARED_BEFORE: RouterChange[][] = [['gsm']]
