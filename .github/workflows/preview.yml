@@ -32,6 +32,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
+      # this job is the `build` check required by « Protect main »: a PR that breaks lint, format or a test cannot merge
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
       - run: npm run build
         env:
           VITE_PREVIEW_PR: ${{ github.event.pull_request.number }}
