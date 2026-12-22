@@ -20,10 +20,10 @@ import { wagmiConfig } from '../../chain/wagmi'
 import type { NativeYield, YieldSource } from './nativeYield'
 import { ONCHAIN_RATES, SAME_TOKEN, VAULTS } from './yieldTokens'
 import { findCopies, type TokenRef } from './copies'
+import { readPendleMarkets, type PendleMarket } from './expectedYield'
 
 const YEAR = 365 * 86_400
 const TTL_MS = 30 * 60_000
-const PENDLE_API = 'https://api-v2.pendle.finance/core'
 
 /** What a source found for one token: its yield and, for a published rate, the rate's name (DSR, SSR…). */
 export type Found = { apy: number; via?: string }
@@ -145,8 +145,6 @@ function readVaultYields(chainId: number): Promise<SourceData> {
   })
 }
 
-type PendleMarket = { underlyingAsset?: { address?: string }; underlyingInterestApy?: number; liquidity?: { usd?: number } }
-
 /** Pendle markets → underlying token's yield (interest only, not reward tokens); the deepest market wins for a token. */
 export function parsePendleYields(chainId: number, markets: PendleMarket[]): SourceData {
   const best = new Map<string, { apy: number; depth: number }>()
@@ -163,17 +161,7 @@ export function parsePendleYields(chainId: number, markets: PendleMarket[]): Sou
 
 function readPendleYields(chainId: number): Promise<SourceData> {
   if (!pendleChain(chainId)) return Promise.resolve(new Map())
-  return cached(`pendle:${chainId}`, async () => {
-    const markets: PendleMarket[] = []
-    for (let skip = 0; skip < 1_000; skip += 100) {
-      const res = await fetch(`${PENDLE_API}/v1/${chainId}/markets?is_expired=false&limit=100&skip=${skip}`, { signal: AbortSignal.timeout(8_000) })
-      if (!res.ok) break
-      const body = (await res.json()) as { total?: number; results?: PendleMarket[] }
-      markets.push(...(body.results ?? []))
-      if (!body.results?.length || markets.length >= (body.total ?? 0)) break
-    }
-    return parsePendleYields(chainId, markets)
-  })
+  return cached(`pendle:${chainId}`, async () => parsePendleYields(chainId, await readPendleMarkets(chainId)))
 }
 
 /** Current intrinsic yields of these tokens, by lower-cased address; tokens no source knows are left out. */
