@@ -2,7 +2,7 @@
  * Intrinsic yield of yield-bearing tokens (wstETH, weETH, sUSDe, syrupUSDC, sDAI…): the growth of their exchange rate,
  * which Aave and Morpho price but do not show as a rate.
  *
- * Current figures come from tokenYield.ts (rate published on-chain, vault share price, Pendle, Morpho's API). For Aave reserves no source
+ * Current figures come from tokenYield.ts (rate published on-chain, share price of any ERC-4626 vault, Pendle). For Aave reserves no source
  * knows, the fallback is the token's Aave price adapter: Aave prices these tokens with a "CAPO" adapter (base asset
  * price x exchange rate) that stores a snapshot of the rate and its date, set by Aave's risk stewards. Growth from that
  * snapshot to the current rate gives a trailing average, sometimes over many months. Tokens without such an adapter
@@ -11,7 +11,7 @@
 import { readContracts } from '@wagmi/core'
 import { parseAbi, type Address } from 'viem'
 import { wagmiConfig } from '../../chain/wagmi'
-import { fmtDate } from '../../ui/format'
+import { fmtDate, fmtPct } from '../../ui/format'
 import { readTokenYields } from './tokenYield'
 
 /** Where a yield comes from, freshest first; `pt` is a Pendle PT's fixed yield. */
@@ -25,6 +25,10 @@ export type NativeYield = {
   since?: number
   /** `rate`: the rate's name (DSR, SSR…) */
   via?: string
+  /** `vault`: the window of the share price growth, in days (7, or 30 when the week says nothing or holds a one-off step) */
+  days?: number
+  /** `vault`: the growth over the other window, for comparison */
+  otherApy?: number
   /** found for the same token on this other chain (a bridged copy) */
   fromChain?: number
   /** a Pendle PT: the market's fixed yield, which lasts until this date (unix seconds) */
@@ -39,7 +43,7 @@ export function yieldSourceText(y: NativeYield): string {
     case 'rate':
       return `taux on-chain${y.via ? ` ${y.via}` : ''}${copy}`
     case 'vault':
-      return `prix de part on-chain sur 7 jours${copy}`
+      return `prix de part du coffre, ${fmtPct(y.apy)} sur ${y.days ?? 7} jours${y.otherApy !== undefined ? `, ${fmtPct(y.otherApy)} sur ${y.days === 30 ? 7 : 30}` : ''}${copy}`
     case 'pendle':
       return `Pendle, rendement récent${copy}`
     case 'aave':

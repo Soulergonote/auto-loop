@@ -3,30 +3,35 @@
  * knows the token. Sources, best first:
  *
  * 1. `rate`: the rate the token's contract publishes (sDAI, sUSDS, stUSDS), read on-chain, see ONCHAIN_RATES.
- * 2. `vault`: growth of an ERC-4626 vault's share price over the last 7 days, read on-chain (savUSD, wsrUSD…), see VAULTS.
+ * 2. `vault`: growth of any ERC-4626 vault's share price over the last 7 days (and 30 for comparison), read on-chain at old
+ *    blocks, found without a list (vaults.ts; weETH-style `getRate()` tokens in SHARE_PRICE_TOKENS).
  * 3. `pendle`: the underlying yield Pendle's API shows for the token when Pendle has a market on it (recent average).
  *
  * A token missing from every source is looked up again through its copies on other chains: found automatically (same
  * symbol and price, copies.ts), or listed by hand in SAME_TOKEN for tokens no price feed knows. Callers fall
  * back to their own figure when nothing is found: Aave's CAPO average for Aave reserves (nativeYield.ts).
  *
- * The sources are only read here; adding a token is a line in yieldTokens.ts, adding a source is one reader below
- * plus its place in SOURCE_ORDER.
+ * The sources are only read here; a token with a source of its own is a line in yieldTokens.ts, adding a source is one
+ * reader below plus its place in SOURCE_ORDER.
  */
 import { readContracts } from '@wagmi/core'
-import { createPublicClient, fallback, http, isAddress, parseAbi, type Address } from 'viem'
-import { ARCHIVE_RPCS, PENDLE_ROUTER_STATIC, pendleChain } from '../../config'
+import { isAddress, parseAbi, type Address } from 'viem'
+import { PENDLE_ROUTER_STATIC, pendleChain } from '../../config'
 import { wagmiConfig } from '../../chain/wagmi'
 import type { NativeYield, YieldSource } from './nativeYield'
-import { ONCHAIN_RATES, SAME_TOKEN, VAULTS } from './yieldTokens'
+import { ONCHAIN_RATES, SAME_TOKEN, SHARE_PRICE_TOKENS, VAULT_HOMES } from './yieldTokens'
+import { foundVaults, readVaultGrowth } from './vaults'
 import { findCopies, type TokenRef } from './copies'
 
 const YEAR = 365 * 86_400
 const TTL_MS = 30 * 60_000
 const PENDLE_API = 'https://api-v2.pendle.finance/core'
 
-/** What a source found for one token: its yield and, for a published rate, the rate's name (DSR, SSR…). */
-export type Found = { apy: number; via?: string }
+/**
+ * What a source found for one token: its yield, for a published rate the rate's name (DSR, SSR…), for a vault the window
+ * the yield is taken over and the other window's figure.
+ */
+export type Found = { apy: number; via?: string; days?: number; otherApy?: number }
 /** `chainId:address` (lower case) → what the source found. */
 export type SourceData = Map<string, Found>
 type Sources = Partial<Record<Exclude<YieldSource, 'aave' | 'pt'>, SourceData>>
@@ -51,7 +56,7 @@ export function tokenCopies(chainId: number, address: string, found: TokenRef[] 
 
 /** Tokens the on-chain readers know by address, wherever they live: candidates for copies (copies.ts). */
 const KNOWN: TokenRef[] = [
-  ...VAULTS.map((v) => ({ chainId: v.chainId, address: v.token })),
+  ...[...VAULT_HOMES, ...SHARE_PRICE_TOKENS].map((v) => ({ chainId: v.chainId, address: v.token })),
   ...ONCHAIN_RATES.map((r) => ({ chainId: r.chainId, address: r.token })),
 ]
 
@@ -61,7 +66,15 @@ export function pickTokenYield(chainId: number, address: string, sources: Source
   for (const source of SOURCE_ORDER) {
     for (const t of copies) {
       const f = sources[source]?.get(tokenKey(t.chainId, t.address))
-      if (f && plausible(f.apy)) return { apy: f.apy, source, via: f.via, ...(t.chainId !== chainId && { fromChain: t.chainId }) }
+      if (f && plausible(f.apy))
+        return {
+          apy: f.apy,
+          source,
+          via: f.via,
+          ...(f.days !== undefined && { days: f.days }),
+          ...(f.otherApy !== undefined && { otherApy: f.otherApy }),
+          ...(t.chainId !== chainId && { fromChain: t.chainId }),
+        }
     }
   }
   return undefined
@@ -102,47 +115,31 @@ function readOnchainRates(): Promise<SourceData> {
   })
 }
 
-/** Share price growth from `before` to `now` over `seconds`, compounded to a year. */
-export function growthToApy(before: bigint, now: bigint, seconds: number): number {
-  if (before <= 0n || seconds <= 0) return NaN
-  return Math.expm1(Math.log(Number((now * 10n ** 18n) / before) / 1e18) * (YEAR / seconds))
+/**
+ * Yield of a vault from its share price (vaults.ts): the 7-day growth, else the 30-day one when the week says nothing
+ * (a vault that accrues by steps). When the two differ more than twofold, a one-off step (a dividend, a harvest) weighs
+ * on one of them: the lower one is kept, as a loop must not count on a step coming back. The 30-day figure goes along.
+ */
+export function vaultFound(g: { apy7?: number; apy30?: number }): Found | undefined {
+  const w7 = plausible(g.apy7) ? g.apy7 : undefined
+  const w30 = plausible(g.apy30) ? g.apy30 : undefined
+  if (w7 === undefined && w30 === undefined) return undefined
+  const on30 = w7 === undefined || (w30 !== undefined && w7 > 2 * w30)
+  const days = on30 ? 30 : 7
+  const apy = on30 ? w30! : w7
+  const otherApy = on30 ? w7 : w30
+  return { apy, days, ...(otherApy !== undefined && { otherApy }) }
 }
 
-const VAULT_WINDOW = 7 * 86_400
-const vaultAbi = parseAbi(['function convertToAssets(uint256 shares) view returns (uint256)', 'function getRate() view returns (uint256)'])
-
-/** Share price of each listed vault of this chain now and about 7 days ago, through an archive RPC. */
-function readVaultYields(chainId: number): Promise<SourceData> {
-  const vaults = VAULTS.filter((v) => v.chainId === chainId)
-  const urls = ARCHIVE_RPCS[chainId]
-  const chain = wagmiConfig.chains.find((c) => c.id === chainId)
-  if (vaults.length === 0 || !urls || !chain) return Promise.resolve(new Map())
-  return cached(`vault:${chainId}`, async () => {
-    const client = createPublicClient({ chain, transport: fallback(urls.map((u) => http(u, { timeout: 10_000, retryCount: 1 }))) })
-    const head = await client.getBlock()
-    // block time from the last 1,000 blocks, then the block about 7 days back and its real timestamp
-    const earlier = await client.getBlock({ blockNumber: head.number - 1_000n })
-    const perBlock = Number(head.timestamp - earlier.timestamp) / 1_000
-    const past = await client.getBlock({ blockNumber: head.number - BigInt(Math.round(VAULT_WINDOW / perBlock)) })
-    const read = (blockNumber: bigint) =>
-      client.multicall({
-        contracts: vaults.map((v) =>
-          v.fn === 'getRate'
-            ? ({ address: v.token, abi: vaultAbi, functionName: 'getRate' } as const)
-            : ({ address: v.token, abi: vaultAbi, functionName: 'convertToAssets', args: [10n ** 18n] } as const),
-        ),
-        blockNumber,
-        allowFailure: true,
-      })
-    const [now, before] = await Promise.all([read(head.number), read(past.number)])
-    const out: SourceData = new Map()
-    vaults.forEach((v, i) => {
-      const a = now[i].result
-      const b = before[i].result
-      if (a !== undefined && b !== undefined) out.set(tokenKey(chainId, v.token), { apy: growthToApy(b, a, Number(head.timestamp - past.timestamp)) })
-    })
-    return out
-  })
+async function readVaultYields(chainId: number, tokens: string[]): Promise<SourceData> {
+  const homes = [...VAULT_HOMES, ...SHARE_PRICE_TOKENS].filter((v) => v.chainId === chainId).map((v) => v.token)
+  const growth = await readVaultGrowth(chainId, [...tokens, ...homes])
+  const out: SourceData = new Map()
+  for (const [address, g] of growth) {
+    const f = vaultFound(g)
+    if (f) out.set(tokenKey(chainId, address), f)
+  }
+  return out
 }
 
 type PendleMarket = { underlyingAsset?: { address?: string }; underlyingInterestApy?: number; liquidity?: { usd?: number } }
@@ -183,11 +180,17 @@ export async function readTokenYields(chainId: number, addresses: readonly Addre
   // candidates for copies: the tokens a source knows, the Pendle underlyings of every chain Pendle covers among them
   const pendleAll = await Promise.all(Object.keys(PENDLE_ROUTER_STATIC).map((c) => readPendleYields(Number(c))))
   const pendleKnown = pendleAll.flatMap((m) => [...m.keys()].map((k) => ({ chainId: Number(k.split(':')[0]), address: k.split(':')[1] })))
-  const found = await findCopies(chainId, addresses, [...KNOWN, ...pendleKnown])
+  const found = await findCopies(chainId, addresses, [...KNOWN, ...foundVaults.values(), ...pendleKnown])
   const copiesOf = (a: string) => tokenCopies(chainId, a, found.get(tokenKey(chainId, a)))
-  // every chain where the tokens or their copies live
-  const chains = [...new Set(addresses.flatMap((a) => copiesOf(a).map((t) => t.chainId)))]
-  const [rate, vault, pendle] = await Promise.all([readOnchainRates(), Promise.all(chains.map(readVaultYields)), Promise.all(chains.map(readPendleYields))])
+  // every chain where the tokens or their copies live, with the tokens that live there (each may be a vault)
+  const byChain = new Map<number, string[]>()
+  for (const t of addresses.flatMap(copiesOf)) byChain.set(t.chainId, [...(byChain.get(t.chainId) ?? []), t.address])
+  const chains = [...byChain.keys()]
+  const [rate, vault, pendle] = await Promise.all([
+    readOnchainRates(),
+    Promise.all(chains.map((c) => readVaultYields(c, byChain.get(c)!))),
+    Promise.all(chains.map(readPendleYields)),
+  ])
   const merge = (maps: SourceData[]): SourceData => new Map(maps.flatMap((m) => [...m]))
   const sources: Sources = { rate, vault: merge(vault), pendle: merge(pendle) }
   for (const a of addresses) {
