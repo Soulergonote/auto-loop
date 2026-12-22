@@ -1078,8 +1078,9 @@ export function Scanner({
           </p>
           <p className="muted small">
             « Moy. 30 j » est l’APY net moyen des 30 derniers jours au levier de la ligne, « Stabilité » son écart-type (la plus stable en tête) : la courbe de
-            la colonne APY, taux de l’API Aave ou Morpho, rendement du token et Merkl au niveau du jour. Une paire sans historique (SparkLend, Aave v4, Morpho
-            lu on-chain) passe en fin de liste sur ces deux tris ; sur « Stabilité », une paire à APY moyen négatif passe après celles qui rapportent.
+            la colonne APY, taux de l’API Aave ou Morpho, rendement du token de chaque jour (historique maison, depuis le 26 novembre 2026) et Merkl au niveau
+            du jour. Une paire sans historique (SparkLend, Aave v4, Morpho lu on-chain) passe en fin de liste sur ces deux tris ; sur « Stabilité », une paire à
+            APY moyen négatif passe après celles qui rapportent.
           </p>
           <p className="muted small">
             Avec un montant : l’APY est celui juste après cette boucle, la dette ajoutée faisant monter le taux d’emprunt (courbe de taux de la réserve Aave v3

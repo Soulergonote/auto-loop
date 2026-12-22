@@ -27,6 +27,8 @@ export type NativeYield = {
   via?: string
   /** found for the same token on this other chain (a bridged copy) */
   fromChain?: number
+  /** with `fromChain`: the copy's address there, where the yield's history is read (A4) */
+  fromToken?: string
   /** a Pendle PT: the market's fixed yield, which lasts until this date (unix seconds) */
   fixedUntil?: number
 }

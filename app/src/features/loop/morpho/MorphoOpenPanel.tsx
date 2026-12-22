@@ -28,6 +28,7 @@ import { RiskPanel } from '../shared/RiskPanel'
 import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { ApyHistory } from '../shared/ApyHistory'
+import { homeKey } from '../../../services/yield/yieldHistory'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
 import { RateMetric } from '../shared/RateMetric'
 import { adjustedRate, rateOf, kinkOf, maxBorrowApy } from '../../../domain/irm'
@@ -529,6 +530,16 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
             borrow={series.data}
             leverage={loopLev}
             extra={collateralApy * loopLev + merklApy}
+            tokens={{
+              collateral:
+                !pt && M.collateralYield
+                  ? {
+                      symbol: C.symbol,
+                      input: { chainId: net.chain.id, token: C.address, current: M.collateralYield },
+                      homeKey: homeKey.morpho(net.chain.id, M.id),
+                    }
+                  : undefined,
+            }}
             pending={series.isPending && series.fetchStatus !== 'idle'}
             source="API Morpho (totaux par jour)"
             replay={{ chainId: net.chain.id, collateral: C, debt: L, liquidationThreshold: M.lltv, correlated, capitalUsd: Number(capitalBase) / 1e8 }}
