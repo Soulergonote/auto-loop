@@ -48,6 +48,8 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { expectedFor, expectedShift, expectedYieldsQuery, type ExpectedYield, type ExpectedYields } from '../../services/yield/expectedYield'
+import { wagmiConfig } from '../../chain/wagmi'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -73,7 +75,7 @@ type Filter = ScannerPrefs['filter']
 type Protocol = ScannerPrefs['protocol']
 type Capacity = ScannerPrefs['capacity']
 /** sortable columns; numbers sort high first on the first click, the pair A to Z */
-type SortKey = 'pair' | 'leverage' | 'apy' | 'spread' | 'rewardsApy' | 'capacityUsd' | 'gainUsd' | HistoryKey
+type SortKey = 'pair' | 'leverage' | 'apy' | 'expectedApy' | 'spread' | 'rewardsApy' | 'capacityUsd' | 'gainUsd' | HistoryKey
 /** A6: sorted on the line's 30-day series (average, or deviation with the steadiest first); lines without one last */
 type HistoryKey = 'apy30' | 'stability'
 const isHistoryKey = (k: SortKey): k is HistoryKey => k === 'apy30' || k === 'stability'
@@ -161,6 +163,27 @@ const capped = (capacityUsd: number, depth: PtDepth | undefined, leverage: numbe
   depth ? Math.min(capacityUsd, ptCapacityUsd(depth, leverage)) : capacityUsd
 const depthTag = (market: number, capacity: number) => capacity < market && <Tag key="depth">limité par Pendle</Tag>
 
+/** A16: the Pendle markets of a line's tokens and what they change to its net APY; none for a PT or without a market. */
+type Expected = { shift: number; collateral?: ExpectedYield; debt?: ExpectedYield }
+function expectedOfLine(l: Line, all: ExpectedYields): Expected | undefined {
+  const [collateral, debt] = l.pair.split(' / ')
+  const c = expectedFor(all, { chainId: l.tokens.chainId, address: l.tokens.collateral, symbol: collateral }, l.parts.native)
+  const d = expectedFor(all, { chainId: l.tokens.chainId, address: l.tokens.debt, symbol: debt }, l.parts.debtNative ?? 0)
+  const shift = expectedShift(l.parts, c, d)
+  return shift === undefined ? undefined : { shift, collateral: l.parts.nativeFixed ? undefined : c, debt: l.parts.debtNative ? d : undefined }
+}
+/** A16: under the net APY, the same with the yields Pendle's market expects (until when: in the tooltip and « Détail »). */
+function ExpectedLine({ apy, e }: { apy: number; e: Expected }) {
+  const until = Math.min(...[e.collateral, e.debt].flatMap((x) => (x ? [x.expiry] : [])))
+  const value = apy + e.shift
+  return (
+    <div className="muted small expected" title={`APY net avec le rendement que le marché Pendle attend pour le token jusqu’au ${fmtDate(until)}`}>
+      attendu <span className={value < 0 ? 'bad' : undefined}>{fmtPct(value)}</span>
+    </div>
+  )
+}
+const chainLabel = (id: number) => wagmiConfig.chains.find((c) => c.id === id)?.name ?? `chaîne ${id}`
+
 const flagTags = (flags: (ScanFlag | MorphoScanFlag)[]) =>
   flags.map((f) => (
     <Tag key={f} tone={FLAG_TAG[f].tone}>
@@ -190,7 +213,7 @@ function PinStar({ on, pair, onClick }: { on: boolean; pair: string; onClick: ()
   )
 }
 
-function ApyBreakdown({ line: l, bonusUrls = [] }: { line: Line; bonusUrls?: string[] }) {
+function ApyBreakdown({ line: l, bonusUrls = [], expected }: { line: Line; bonusUrls?: string[]; expected?: Expected }) {
   const { lines, total } = apyLines(l.parts, { lends: l.protocol === 'aave' })
   const signed = (x: number) => `${x > 0 ? '+' : ''}${fmtPct(x)}`
   return (
@@ -228,8 +251,55 @@ function ApyBreakdown({ line: l, bonusUrls = [] }: { line: Line; bonusUrls?: str
             </span>
           </div>
         )}
+        {expected && (
+          <>
+            {(
+              [
+                // the gap between expected and current yield, at the leverage of the leg: what it moves the net APY by
+                ['Rendement attendu (Pendle)', expected.collateral, l.parts.native, l.leverage],
+                ['Rendement attendu, emprunt', expected.debt, l.parts.debtNative ?? 0, 1 - l.leverage],
+              ] as const
+            ).map(([label, e, now, factor]) => {
+              if (!e) return null
+              const value = (e.apy - now) * factor
+              return (
+                <div role="row" key={label}>
+                  <span role="rowheader">
+                    {label}
+                    <ExtLink href={pendleMarketUrl(e.chainId, e.market)} title="Marché Pendle du token" />
+                  </span>
+                  <span role="cell" className="num muted">
+                    {fmtPct(now)} → {fmtPct(e.apy)}
+                  </span>
+                  <span role="cell" className={`num ${value < 0 ? 'bad' : value > 0 ? 'good' : ''}`}>
+                    {signed(value)}
+                  </span>
+                </div>
+              )
+            })}
+            <div role="row">
+              <span role="rowheader">
+                <b>APY net attendu</b>
+              </span>
+              <span role="cell" />
+              <span role="cell" className={`num ${total + expected.shift < 0 ? 'bad' : ''}`}>
+                <b>{fmtPct(total + expected.shift)}</b>
+              </span>
+            </div>
+          </>
+        )}
       </div>
       <p className="muted small">Taux variables du jour, hors coûts d’entrée et de sortie.</p>
+      {expected && (
+        <p className="muted small">
+          Rendement attendu : APY implicite du marché Pendle{' '}
+          {[expected.collateral, expected.debt]
+            .filter((e): e is ExpectedYield => !!e)
+            .map((e) => `${e.symbol} · ${chainLabel(e.chainId)}, échéance ${fmtDate(e.expiry)}`)
+            .join(' ; ')}
+          , le taux que le marché prête au token jusque-là (points et récompenses compris), au lieu du rendement récent.
+        </p>
+      )}
       {l.ptDepth && (
         <p className="muted small">
           Pool Pendle du PT, à {fmtPct(DEPTH_IMPACT, 1)} d’impact : achat {fmtDollars(l.ptDepth.buyUsd, true)}, revente {fmtDollars(l.ptDepth.sellUsd, true)}{' '}
@@ -554,6 +624,19 @@ export function Scanner({
     return out.sort((a, b) => b.apy - a.apy)
   }, [snapshotData, merklData, chainIds, morphoNets, morphoListData, morphoPts, morphoMerklData, targetHf, amountUsd, v4.data, depths])
 
+  // A16: what Pendle's markets expect the lines' yield-bearing tokens to earn until maturity
+  const expectedYields = useQuery(expectedYieldsQuery())
+  const expected = useMemo(() => {
+    const all = expectedYields.data
+    const out = new Map<string, Expected>()
+    if (all)
+      for (const r of rows) {
+        const e = expectedOfLine(r, all)
+        if (e) out.set(r.key, e)
+      }
+    return out
+  }, [rows, expectedYields.data])
+
   // Merkl pages of the Morpho and Aave v4 bonuses, read only on the chains that have one
   const bonusChains = useMemo(
     () => [...new Set(rows.flatMap((r) => (r.rewardsApy > 0 && r.bonus && 'chainId' in r.bonus ? [r.bonus.chainId] : [])))].sort((a, b) => a - b),
@@ -617,6 +700,8 @@ export function Scanner({
   // A5: « Trier sans le bonus Merkl » ranks, and picks the best market of a group, on the APY after the dated bonuses
   const apyOf = (l: Line) => (noBonus ? l.apyAfterRewards : l.apy)
   const unsorted = groupLines(shown, apyOf)
+  /** A16: the net APY with the expected yields of the tokens, for the lines that have a Pendle market */
+  const expectedApyOf = (l: Line) => (expected.has(l.key) ? apyOf(l) + expected.get(l.key)!.shift : undefined)
   /** the groups in the chosen order; a history sort uses `history` (line key → its value), lines without one last */
   const order = (history?: Map<string, number>) =>
     [...unsorted].sort((x, y) => {
@@ -624,6 +709,13 @@ export function Scanner({
       const b = y.head
       // with an amount, pairs it does not fit in go last whatever the sort
       if (a.fits !== b.fits) return a.fits ? -1 : 1
+      // A16: lines without a Pendle market last, by today's APY
+      if (sort.key === 'expectedApy') {
+        const ea = expectedApyOf(a)
+        const eb = expectedApyOf(b)
+        if (ea === undefined || eb === undefined) return ea !== undefined ? -1 : eb !== undefined ? 1 : apyOf(b) - apyOf(a)
+        return sort.desc ? eb - ea : ea - eb
+      }
       if (isHistoryKey(sort.key)) {
         const ha = history?.get(a.key)
         const hb = history?.get(b.key)
@@ -714,7 +806,7 @@ export function Scanner({
     networks: progress,
     readAt: Math.max(0, ...snapshots.map((q) => q.dataUpdatedAt), ...morphoLists.map((q) => q.dataUpdatedAt)),
     silent: [
-      ptQueries.some((q) => q.isError) && 'Pendle',
+      (ptQueries.some((q) => q.isError) || expectedYields.isError) && 'Pendle',
       charts.isError && 'DefiLlama',
       v4.isError && 'Aave v4',
       sparks.failed.aave && 'historique Aave',
@@ -797,6 +889,17 @@ export function Scanner({
         </label>
         <label className="check" title="Classe sur l’APY une fois finies les campagnes Merkl dont la date de fin est connue">
           <input type="checkbox" checked={noBonus} onChange={(e) => setNoBonus(e.target.checked)} /> Trier sans le bonus Merkl
+        </label>
+        <label
+          className="check"
+          title="Classe sur l’APY net avec le rendement que les marchés Pendle attendent pour les tokens ; les paires sans marché Pendle passent après"
+        >
+          <input
+            type="checkbox"
+            checked={sort.key === 'expectedApy'}
+            onChange={(e) => setSort({ key: e.target.checked ? 'expectedApy' : 'apy', desc: true })}
+          />{' '}
+          Trier sur l’APY attendu (Pendle)
         </label>
       </Card>
       <Card title={`Meilleures boucles · HF visé ${hf}`} aside={status && <span className="scan-status">{status}</span>}>
@@ -910,6 +1013,7 @@ export function Scanner({
                       <td data-label="APY net" className={`num ${r.apy < 0 ? 'bad' : 'good'}`}>
                         <strong>{fmtPct(r.apy)}</strong>
                         {sparks.points.has(r.key) && <Sparkline points={sparks.points.get(r.key)!} />}
+                        {expected.has(r.key) && <ExpectedLine apy={r.apy} e={expected.get(r.key)!} />}
                         {r.apyBefore !== undefined && Math.abs(r.apyBefore - r.apy) >= 0.001 && (
                           <div className="muted small" title="APY avant l’effet de cet emprunt sur les taux">
                             avant : {fmtPct(r.apyBefore)}
@@ -966,7 +1070,7 @@ export function Scanner({
                     {open && (
                       <tr className="scan-detail">
                         <td colSpan={amountUsd !== undefined ? 10 : 9}>
-                          <ApyBreakdown line={r} bonusUrls={bonusUrls(r)} />
+                          <ApyBreakdown line={r} bonusUrls={bonusUrls(r)} expected={expected.get(r.key)} />
                           {variants.length > 0 && (
                             <table className="reserves variants">
                               <thead>
