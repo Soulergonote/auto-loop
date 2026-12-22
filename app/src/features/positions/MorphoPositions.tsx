@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { BaseError, ContractFunctionRevertedError, type Address } from 'viem'
 import { MORPHO_NETWORKS } from '../../config'
 import {
@@ -66,6 +66,8 @@ export function MorphoPositions({
       queryKey: ['morpho-held', n.chain.id, user, listed[i].dataUpdatedAt],
       queryFn: () => readHeldMarkets(n.chain.id, n.morpho, listed[i].data!, user),
       enabled: !!listed[i].data,
+      // a new list read changes the key: the positions stay on screen meanwhile
+      placeholderData: keepPreviousData,
       staleTime: 60_000,
       retry: 1,
     })),

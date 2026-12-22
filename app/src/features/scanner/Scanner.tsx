@@ -46,7 +46,7 @@ import { v4ReservesQuery } from '../../protocols/aavev4/reserves'
 import { scanV4 } from './v4Scan'
 import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
-import { scannerSnapshotAt } from '../../services/scannerSnapshot'
+import { PAGE_START } from '../../services/localCache'
 import { stabilityStats } from '../../domain/apyHistory'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
@@ -703,14 +703,13 @@ export function Scanner({
     ...markets.map((m, i) => ({ label: networkName(m.label), pending: snapshots[i].isPending, failed: snapshots[i].isError })),
     ...morphoNets.map((n, i) => ({ label: n.label, pending: morphoLists[i].isPending, failed: morphoLists[i].isError })),
   ])
-  // D1: networks still shown from the hourly snapshot (their live read not back yet)
-  const snapAt = scannerSnapshotAt()
-  const fromSnapshot = new Set([
-    ...markets.filter((_, i) => snapAt !== undefined && snapshots[i].dataUpdatedAt === snapAt).map((m) => networkName(m.label)),
-    ...morphoNets.filter((_, i) => snapAt !== undefined && morphoLists[i].dataUpdatedAt === snapAt).map((n) => n.label),
-  ])
+  // D1, D4: networks still shown from a cache (hourly snapshot or last visit) while read live, and the oldest reading
+  const cached = [
+    ...markets.map((m, i) => ({ label: networkName(m.label), q: snapshots[i] })),
+    ...morphoNets.map((n, i) => ({ label: n.label, q: morphoLists[i] })),
+  ].filter(({ q }) => q.data !== undefined && q.dataUpdatedAt < PAGE_START && q.isFetching)
   const status = sourceStatus({
-    snapshot: snapAt !== undefined ? { at: snapAt, networks: fromSnapshot.size } : undefined,
+    snapshot: cached.length ? { at: Math.min(...cached.map(({ q }) => q.dataUpdatedAt)), networks: new Set(cached.map((c) => c.label)).size } : undefined,
     networks: progress,
     readAt: Math.max(0, ...snapshots.map((q) => q.dataUpdatedAt), ...morphoLists.map((q) => q.dataUpdatedAt)),
     silent: [

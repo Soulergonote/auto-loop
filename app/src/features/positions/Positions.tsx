@@ -9,7 +9,7 @@ import { isCorrelated } from '../../domain/pairs'
 import { apyTone, hfTone } from '../../ui/tone'
 import { aaveMarketUrl, pendleMarketUrl } from '../../services/links'
 import { ExtLink } from '../../ui/ExtLink'
-import { fmtAddress, fmtAmount, fmtDate, fmtDollars, fmtHf, fmtMaturity, fmtNum, fmtPct, fmtUsd, fmtX } from '../../ui/format'
+import { fmtAddress, fmtAgo, fmtAmount, fmtDate, fmtDollars, fmtHf, fmtMaturity, fmtNum, fmtPct, fmtUsd, fmtX } from '../../ui/format'
 import { daysToMaturity, isExpired, needsRenewal } from '../../protocols/pendle/pt'
 import { Card, Fold, Metric, Notice, Tag, useSlow } from '../../ui/primitives'
 import type { Pick } from '../scanner/Scanner'
@@ -28,6 +28,7 @@ import { shares, totalGain, type GainState, type PortfolioPart } from '../../dom
 import { GainReport } from './gainReport'
 import { Shares } from '../../ui/Shares'
 import { Place } from '../../ui/Logo'
+import { POSITION_FAMILIES, useCachedShown } from '../../services/localCache'
 
 const READABLE = MARKETS.filter((m) => !m.soon)
 /** Totals of the protocols listed under the Aave v3 cards, as one; undefined until each has reported. */
@@ -95,6 +96,9 @@ export function Positions({
   const campaigns = useQueries({ queries: chainIds.map((id) => merklQuery(id)) })
   const rewards = useQueries({ queries: chainIds.map((id) => userRewardsQuery(id, user)) })
 
+  // D4: positions shown from the last visit's reading (Aave, Morpho, v4) while read again
+  const cached = useCachedShown(useCallback((key: readonly unknown[]) => POSITION_FAMILIES.includes(key[0] as string) && key.includes(user), [user]))
+
   const pending = markets.filter((_, i) => snapshots[i].isPending || positions[i].isPending).length
   const failed = markets.filter((_, i) => snapshots[i].isError || positions[i].isError)
   const slow = useSlow(!!user && pending > 0)
@@ -152,7 +156,18 @@ export function Positions({
 
   return (
     <GainReport.Provider value={reportGain}>
-      <Card title="Vue d’ensemble">
+      <Card
+        title="Vue d’ensemble"
+        aside={
+          user &&
+          cached && (
+            <span className="scan-status" title="Positions de la visite précédente, gardées dans ce navigateur">
+              lu {fmtAgo(cached.at)}
+              {cached.refreshing > 0 && ' · relecture en cours'}
+            </span>
+          )
+        }
+      >
         <label className="field">
           <span>Adresse {account && !typed ? '(portefeuille connecté)' : '(lecture seule)'}</span>
           <input placeholder={account ?? '0x…'} value={typed} onChange={(e) => setTyped(e.target.value)} spellCheck={false} />

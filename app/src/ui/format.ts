@@ -61,6 +61,15 @@ export function fmtDate(seconds: number, now = new Date()): string {
   return new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', ...(d.getFullYear() !== now.getFullYear() && { year: 'numeric' }) }).format(d)
 }
 
+/** D4: how old a reading is (ms): « à l’instant », « il y a 12 min », « il y a 2 h », « il y a 3 j ». */
+export function fmtAgo(ms: number, now = Date.now()): string {
+  const min = Math.floor((now - ms) / 60_000)
+  if (min < 1) return 'à l’instant'
+  if (min < 60) return `il y a ${min}${NBSP}min`
+  if (min < 24 * 60) return `il y a ${Math.floor(min / 60)}${NBSP}h`
+  return `il y a ${Math.floor(min / 1440)}${NBSP}j`
+}
+
 /** A5: a bonus that stops at a known date, and the APY after it: « jusqu’au 20 nov., puis 4,10 % ». */
 export const fmtBonusEnd = (endsAt: number, apyAfter: number) => `jusqu’au ${fmtDate(endsAt)}, puis ${fmtPct(apyAfter)}`
 

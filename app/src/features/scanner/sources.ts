@@ -2,6 +2,8 @@
  * What the Scanner read (J3, I7): one state per network while reading, then a discreet line under the table naming
  * the networks read, those that failed and the APIs that did not answer. Pure, tested.
  */
+import { fmtAgo } from '../../ui/format'
+
 export type NetworkState = 'read' | 'pending' | 'failed'
 export type NetworkProgress = { label: string; state: NetworkState }
 
@@ -18,7 +20,7 @@ export function networkProgress(sources: { label: string; pending: boolean; fail
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
-/** « 14 réseaux lus à 14:32 · en échec : Sonic · sans réponse : Pendle ». Undefined while nothing is read. */
+/** « 14 réseaux lus à 14:32 (or « lu il y a 2 h · 3 réseaux en relecture ») · en échec : Sonic · sans réponse : Pendle ». Undefined while nothing is read. */
 export function sourceStatus({
   networks,
   readAt,
@@ -28,7 +30,7 @@ export function sourceStatus({
   networks: NetworkProgress[]
   readAt: number
   silent: (string | false | undefined)[]
-  /** D1: networks still shown from the hourly snapshot while read live, and when it was taken */
+  /** D1, D4: networks still shown from a cache (hourly snapshot, last visit) while read live, and the oldest reading */
   snapshot?: { at: number; networks: number }
 }) {
   const read = networks.filter((n) => n.state === 'read').length
@@ -38,7 +40,7 @@ export function sourceStatus({
   const n = snapshot?.networks ?? 0
   return [
     n > 0
-      ? `instantané de ${hhmm(snapshot!.at)} · ${n} réseau${n > 1 ? 'x' : ''} en relecture`
+      ? `lu ${fmtAgo(snapshot!.at)} · ${n} réseau${n > 1 ? 'x' : ''} en relecture`
       : `${read} réseau${read > 1 ? 'x' : ''} lu${read > 1 ? 's' : ''}${readAt > 0 ? ` à ${hhmm(readAt)}` : ''}`,
     failed.length > 0 && `en échec : ${failed.join(', ')}`,
     quiet.length > 0 && `sans réponse : ${quiet.join(', ')}`,
