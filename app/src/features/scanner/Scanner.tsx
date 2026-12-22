@@ -48,6 +48,7 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { DiscountDetail, DiscountTag, lineDiscount, useSpotPrices } from './EntryDiscount'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -144,6 +145,8 @@ type Line = {
   nativeUnknown: boolean
   /** the pair's tokens, for its price history */
   tokens: { chainId: number; collateral: Address; debt: Address }
+  /** A21: collateral price in debt units at the oracle (Aave v3 and v4), against the market for « décote » */
+  oracleRatio?: number
   /** where its rate history is read (mini-curve); none for a fork of Aave the API does not follow */
   series?: SeriesSource
   /** opens the pair in the Boucle; none for a read-only line (Aave v4 where no aggregator quotes) */
@@ -405,6 +408,7 @@ export function Scanner({
           correlated: r.correlated,
           nativeUnknown: r.flags.includes('nativeUnknown'),
           tokens: { chainId: snapshot.market.chain.id, collateral: r.collateral.token.address, debt: r.debt.token.address },
+          oracleRatio: Number(r.collateral.price) / Number(r.debt.price),
           series: snapshot.market.fork
             ? undefined
             : {
@@ -537,6 +541,7 @@ export function Scanner({
         correlated: r.correlated,
         nativeUnknown: r.nativeUnknown,
         tokens: { chainId: C.chainId, collateral: C.token.address, debt: D.token.address },
+        oracleRatio: Number(C.price) / Number(D.price),
         open: executable
           ? () =>
               picks.current.onPickV4({
@@ -580,6 +585,13 @@ export function Scanner({
     return [...new Map(all.map((t) => [tokenKey(t), t])).values()]
   }, [rows])
   const charts = useQuery(priceChartsQuery(depegTokens, { days: DEPEG_DAYS, period: '1d' }))
+  // A21: the same tokens now, against the oracle: a collateral sold under it is an entry on a discount
+  const spot = useSpotPrices(depegTokens)
+  const discountOf = (r: Line) => lineDiscount({ ...r, pt: !!r.parts.nativeFixed }, spot.data, charts.data)
+  const discountTag = (r: Line) => {
+    const d = discountOf(r)
+    return d && <DiscountTag d={d} />
+  }
   const depegTag = (r: Line) => {
     if (!r.correlated || !charts.data) return null
     const a = charts.data.get(tokenKey({ chainId: r.tokens.chainId, address: r.tokens.collateral }))
@@ -715,7 +727,7 @@ export function Scanner({
     readAt: Math.max(0, ...snapshots.map((q) => q.dataUpdatedAt), ...morphoLists.map((q) => q.dataUpdatedAt)),
     silent: [
       ptQueries.some((q) => q.isError) && 'Pendle',
-      charts.isError && 'DefiLlama',
+      (charts.isError || spot.isError) && 'DefiLlama',
       v4.isError && 'Aave v4',
       sparks.failed.aave && 'historique Aave',
       sparks.failed.morpho && 'historique Morpho',
@@ -861,6 +873,7 @@ export function Scanner({
                 const open = opened === r.group
                 // the rule under the pinned block, when lines follow it
                 const pinRule = hasRest && r.group === lastPinned
+                const discount = discountOf(r)
                 return (
                   <Fragment key={r.group}>
                     {i === top.pinned.length && unreadRows}
@@ -886,6 +899,7 @@ export function Scanner({
                           </span>
                           {r.tags}
                           {depegTag(r)}
+                          {discount && <DiscountTag d={discount} />}
                           {variants.length > 0 && (
                             <Tag>
                               + {variants.length} marché{variants.length > 1 ? 's' : ''}
@@ -967,6 +981,15 @@ export function Scanner({
                       <tr className="scan-detail">
                         <td colSpan={amountUsd !== undefined ? 10 : 9}>
                           <ApyBreakdown line={r} bonusUrls={bonusUrls(r)} />
+                          {discount && (
+                            <DiscountDetail
+                              d={discount}
+                              collateral={r.pair.split(' / ')[0]}
+                              debt={r.pair.split(' / ')[1]}
+                              amountUsd={amountUsd}
+                              days={DEPEG_DAYS}
+                            />
+                          )}
                           {variants.length > 0 && (
                             <table className="reserves variants">
                               <thead>
@@ -986,6 +1009,7 @@ export function Scanner({
                                       <div className="tags">
                                         {v.tags}
                                         {depegTag(v)}
+                                        {discountTag(v)}
                                       </div>
                                       {v.note && <div className="muted small">{v.note}</div>}
                                     </td>
@@ -1093,6 +1117,13 @@ export function Scanner({
             bouclable » avant que l’actif emprunté manque de liquidité ou atteigne un plafond ; pour un PT, aussi avant que son achat ou sa revente sur le pool
             Pendle dépasse 0,5 % d’impact (étiquette « limité par Pendle »). « Capacité min. » masque les paires qui en ont moins (toujours celles sous 1 000
             $).
+          </p>
+          <p className="muted small">
+            « décote −X % » : sur une paire corrélée d’Aave (hors PT), le marché vend le collatéral sous le prix de l’oracle (prix DefiLlama du moment contre
+            l’oracle du protocole, à partir de 0,2 %, en ambre à partir de 2 %). La boucle l’achète moins cher que ce qu’Aave en compte ; au retour du marché au
+            pair, le capital gagne la décote fois le levier (fois le levier moins un avec du collatéral déjà détenu), en plus du portage et sans changer l’APY
+            net affiché. « Retour au pair estimé » est le délai médian des écarts au moins aussi forts du ratio de prix sur {DEPEG_DAYS} jours, mesurés depuis
+            son plus haut, refermés aux trois quarts. Morpho n’est pas couvert : le Scanner n’y lit pas le prix de l’oracle.
           </p>
           <p className="muted small">
             Aave v4 : chaque paire collatéral / dette d’un même spoke, d’après l’API publique d’Aave, au levier qui donne ce health factor avec le facteur de

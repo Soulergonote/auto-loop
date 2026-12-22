@@ -599,6 +599,12 @@ tr.dim > td { color: var(--muted); }
 .scan tr.scan-detail > td { border-top: 0; padding: 0 var(--s2) var(--s4); }
 .apy-detail { max-width: 460px; display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3); background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r); }
 .apy-detail-title { font: 800 var(--t-d4)/1.25 var(--f-display); font-stretch: 87.5%; }
+/* A21: « Entrée sous l’oracle » under the APY detail */
+.apy-detail.entry-discount { margin-top: var(--s3); }
+@media (max-width: 700px) {
+  .entry-discount .contribs { grid-template-columns: minmax(0, 1fr) max-content; }
+  .entry-discount .contribs .num.muted, .entry-discount .contribs [role='cell']:empty { display: none; }
+}
 .backtest { display: flex; flex-direction: column; gap: var(--s2); margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--rule); }
 .backtest .metrics > * { flex-basis: calc(25% - 6px); }
 .reserves.variants { margin-top: var(--s3); background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r); }
