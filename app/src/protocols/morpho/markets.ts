@@ -58,6 +58,8 @@ export type MorphoMarket = {
   liquidityUsd: number
   borrowUsd: number
   utilization: number
+  /** M18: share of the interest Morpho keeps, so lenders earn borrowApy × utilization × (1 − fee); unknown in older snapshots */
+  fee?: number
 }
 
 /** Unlisted markets are only fetched with at least this much supplied (most are empty or tests). */

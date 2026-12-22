@@ -59,6 +59,12 @@ export function morphoMarketUrl(chainId: number, marketId: string): string | und
   return chain ? `https://app.morpho.org/${chain}/market/${marketId}` : undefined
 }
 
+/** A Morpho vault on app.morpho.org (M18). */
+export function morphoVaultUrl(chainId: number, vault: string): string | undefined {
+  const chain = MORPHO_CHAINS[chainId]
+  return chain ? `https://app.morpho.org/${chain}/vault/${vault}` : undefined
+}
+
 /** Pendle app chain names, by chain id. */
 const PENDLE_CHAINS: Record<number, string> = {
   1: 'ethereum',

@@ -120,6 +120,8 @@ export type OnchainRow = {
   /** oracle price, loan units per collateral unit x 1e36 */
   price?: bigint
   borrowRate?: bigint
+  /** M18: share of the interest kept by Morpho, WAD */
+  fee?: bigint
 }
 type TokenInfo = { address: Address; symbol: string; decimals: number }
 
@@ -175,6 +177,7 @@ export function buildOnchainMarkets(
       liquidityUsd: toUsd(liquidity),
       borrowUsd: toUsd(r.totalBorrowAssets),
       utilization: r.totalSupplyAssets > 0n ? Number(r.totalBorrowAssets) / Number(r.totalSupplyAssets) : 0,
+      ...(r.fee !== undefined && { fee: Number(r.fee) / 1e18 }),
     })
   }
   return out
@@ -279,6 +282,7 @@ export async function readMarketsOnchain(chainId: number, morpho: Address, entri
     totalBorrowAssets: m[2],
     price: res[off + 2 * i].result as bigint | undefined,
     borrowRate: res[off + 2 * i + 1].result as bigint | undefined,
+    fee: m[5],
   }))
   const quotes = await llamaQuotes(tokenAddrs.map((address) => ({ chainId, address })))
   const usd = new Map([...quotes].map(([k, v]) => [k, v.price]))

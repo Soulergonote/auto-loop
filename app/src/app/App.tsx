@@ -54,7 +54,8 @@ import { GateProvider, type Gate } from '../ui/gate'
 import { MorphoView, type MorphoSeed, type MorphoTab } from '../features/loop/morpho/MorphoView'
 import { V4View, type V4Seed } from '../features/loop/aavev4/V4View'
 import type { MorphoMarket } from '../protocols/morpho/markets'
-import { Scanner, type Pick } from '../features/scanner/Scanner'
+import type { Pick } from '../features/scanner/Scanner'
+import { ScannerSides } from '../features/lend/ScannerSides'
 import { Positions } from '../features/positions/Positions'
 import { useQuery } from '@tanstack/react-query'
 import { snapshotQuery } from '../protocols/aave/snapshot'
@@ -535,7 +536,7 @@ export function App() {
         ))}
       </nav>
 
-      {view === 'scan' && !DEMO && <Scanner onPick={openPick} onPickMorpho={openMorpho} onPickV4={openV4} />}
+      {view === 'scan' && !DEMO && <ScannerSides onPick={openPick} onPickMorpho={openMorpho} onPickV4={openV4} />}
       {view === 'positions' && !DEMO && (
         <Positions
           account={address}

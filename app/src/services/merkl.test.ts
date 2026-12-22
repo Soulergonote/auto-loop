@@ -160,8 +160,8 @@ describe('Merkl on Morpho (M7)', () => {
     loan: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
   }
 
-  it('reads collateral and borrow campaigns, skips supply ones and zero APRs', () => {
-    expect(list.filter(Boolean).map((c) => c!.side)).toEqual(['collateral', 'collateral', 'borrow'])
+  it('reads collateral, borrow and (M18) supply campaigns, skips zero APRs', () => {
+    expect(list.filter(Boolean).map((c) => c!.side)).toEqual(['collateral', 'collateral', 'borrow', 'supply'])
     const c = list[0]!
     expect(c.market).toBe(usdeRlusd.id)
     expect(c.token).toBe(usdeRlusd.collateral.toLowerCase())
