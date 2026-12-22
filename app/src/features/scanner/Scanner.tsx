@@ -48,6 +48,7 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { symbolsText, unknownYield } from './unknownYield'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -612,6 +613,8 @@ export function Scanner({
   // pairs the other filters keep and the capacity hides, counted once per group (as the table shows them)
   const tooSmall = new Set(matching.filter((r) => r.capacityUsd < minCapacity && r.capacityUsd >= SCAN_CAPACITY_USD['1k']).map((r) => r.group))
   shown.forEach((r) => tooSmall.delete(r.group))
+  // D8: pairs these filters keep whose collateral yield no source knows
+  const uncounted = unknownYield(matching)
 
   const historySort = isHistoryKey(sort.key)
   // A5: « Trier sans le bonus Merkl » ranks, and picks the best market of a group, on the APY after the dated bonuses
@@ -1052,6 +1055,12 @@ export function Scanner({
             </button>
           </p>
         )}
+        {uncounted.pairs > 0 && loading === 0 && (
+          <p className="muted small scan-status" title={uncounted.symbols.join(', ')}>
+            {uncounted.pairs} paire{uncounted.pairs > 1 ? 's' : ''} {uncounted.pairs > 1 ? 'comptent' : 'compte'} encore 0 % de rendement de token :{' '}
+            {symbolsText(uncounted.symbols)} (étiquette « rendement du token non compté »).
+          </p>
+        )}
         {top.more > ROWS && (
           <div className="actions">
             <span className="muted small">
@@ -1070,11 +1079,11 @@ export function Scanner({
           <p className="muted small">
             « Écart » est le rendement du collatéral moins le coût de l’emprunt, sans levier ni bonus : ce que la paire rapporte par unité de levier, la mesure
             à comparer entre deux paires. Le rendement du collatéral compte le taux de dépôt et le rendement propre des tokens à rendement (wstETH, sUSDe,
-            syrupUSDC…), pris à la source la plus récente qui connaît le token (taux publié on-chain, prix de part d’un coffre, Pendle, sinon moyenne de
-            l’adaptateur de prix Aave) ; le coût de l’emprunt retranche celui d’une dette qui en a un. Sans source, l’étiquette « rendement du token non compté
-            » le signale. Pour un PT Pendle (étiquette « PT · J−N », jours avant l’échéance), c’est l’APY fixe de son marché Pendle, valable jusqu’à l’échéance.
-            « Détail » montre l’APY net, une ligne par contribution ; « + N marchés » regroupe les autres marchés Morpho de la même paire sur le même réseau
-            (autre LLTV ou autre oracle).
+            syrupUSDC…), pris à la source la plus récente qui connaît le token (taux publié on-chain, prix de part de tout coffre ERC-4626 sur 7 jours, ou sur
+            30 jours si la semaine ne dit rien ou porte un saut ponctuel, Pendle, sinon moyenne de l’adaptateur de prix Aave) ; le coût de l’emprunt retranche
+            celui d’une dette qui en a un. Sans source, l’étiquette « rendement du token non compté » le signale. Pour un PT Pendle (étiquette « PT · J−N »,
+            jours avant l’échéance), c’est l’APY fixe de son marché Pendle, valable jusqu’à l’échéance. « Détail » montre l’APY net, une ligne par contribution
+            ; « + N marchés » regroupe les autres marchés Morpho de la même paire sur le même réseau (autre LLTV ou autre oracle).
           </p>
           <p className="muted small">
             « Moy. 30 j » est l’APY net moyen des 30 derniers jours au levier de la ligne, « Stabilité » son écart-type (la plus stable en tête) : la courbe de

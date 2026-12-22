@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { aprToApy, growthToApy, parsePendleYields, pickTokenYield, rayRateToApy, tokenCopies, tokenKey, type SourceData } from './tokenYield'
+import { aprToApy, parsePendleYields, pickTokenYield, rayRateToApy, tokenCopies, tokenKey, vaultFound, type SourceData } from './tokenYield'
+import { growthToApy, isVault } from './vaults'
 import { matchCopies } from './copies'
 
 const SUSDE_ETH = '0x9D39A5DE30e57443BfF2A8307A4256c8797A3497'
@@ -68,6 +69,33 @@ describe('token yields', () => {
     const vault = data([[1, SUSDE_ETH, 0.045]])
     expect(pickTokenYield(1, SUSDE_ETH, { rate: data([[1, SUSDE_ETH, 0.04]]), vault })).toMatchObject({ source: 'rate' })
     expect(pickTokenYield(1, SUSDE_ETH, { vault, pendle: data([[1, SUSDE_ETH, 0.05]]) })).toEqual({ apy: 0.045, source: 'vault' })
+  })
+
+  it('D8: tells an ERC-4626 vault from a plain token by asset() and convertToAssets()', () => {
+    const asset = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+    expect(isVault(SUSDE_ETH, asset, 1_200_000_000_000_000_000n)).toBe(true)
+    // no asset(), a zero or self asset, a share worth nothing: not a vault
+    expect(isVault(SUSDE_ETH, undefined, 10n ** 18n)).toBe(false)
+    expect(isVault(SUSDE_ETH, '0x0000000000000000000000000000000000000000', 10n ** 18n)).toBe(false)
+    expect(isVault(SUSDE_ETH, SUSDE_ETH.toLowerCase(), 10n ** 18n)).toBe(false)
+    expect(isVault(SUSDE_ETH, asset, 0n)).toBe(false)
+    expect(isVault(SUSDE_ETH, asset, undefined)).toBe(false)
+  })
+
+  it('D8: shows the 7-day vault growth, falls back on 30 days when the week says nothing or holds a one-off step', () => {
+    expect(vaultFound({ apy7: 0.08, apy30: 0.07 })).toEqual({ apy: 0.08, days: 7, otherApy: 0.07 })
+    // a vault that accrues by steps: flat this week
+    expect(vaultFound({ apy7: 0, apy30: 0.06 })).toEqual({ apy: 0.06, days: 30 })
+    expect(vaultFound({ apy7: 0.05 })).toEqual({ apy: 0.05, days: 7 })
+    // a one-off step over the week (wSPYx's dividend, 22 Dec 2026: 12.6 % over 7 days, 2.8 % over 30): the lower one
+    expect(vaultFound({ apy7: 0.126, apy30: 0.028 })).toEqual({ apy: 0.028, days: 30, otherApy: 0.126 })
+    expect(vaultFound({ apy7: 0.02, apy30: 0.09 })).toEqual({ apy: 0.02, days: 7, otherApy: 0.09 })
+    // a loss or a broken feed over both windows: nothing
+    expect(vaultFound({ apy7: -0.02, apy30: 3 })).toBeUndefined()
+    expect(vaultFound({})).toBeUndefined()
+    // both figures follow the yield to the screens
+    const vault = new Map([[tokenKey(1, SYRUP_ETH), { apy: 0.05, days: 7, otherApy: 0.048 }]])
+    expect(pickTokenYield(1, SYRUP_ETH, { vault })).toEqual({ apy: 0.05, days: 7, otherApy: 0.048, source: 'vault' })
   })
 
   it('matches a copy by symbol and price, never a look-alike', () => {

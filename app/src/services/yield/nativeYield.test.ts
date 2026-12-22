@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loopNativeApy, nativeYieldFromRatio } from './nativeYield'
+import { loopNativeApy, nativeYieldFromRatio, yieldSourceText } from './nativeYield'
 
 const DAY = 86_400
 
@@ -25,5 +25,13 @@ describe('intrinsic yield from an Aave CAPO adapter', () => {
     expect(loopNativeApy(5, { apy: 0.03, source: 'aave', since: 0 })).toBeCloseTo(0.15)
     expect(loopNativeApy(5, { apy: 0.03, source: 'aave', since: 0 }, { apy: 0.025, source: 'aave', since: 0 })).toBeCloseTo(0.05)
     expect(loopNativeApy(5)).toBe(0)
+  })
+
+  it('D8: names the window of a vault yield and the other one', () => {
+    expect(yieldSourceText({ apy: 0.0475, source: 'vault', days: 7, otherApy: 0.0492 })).toMatch(
+      /^prix de part du coffre, 4.75\s%\ssur 7 jours, 4.92\s%\ssur 30$/,
+    )
+    expect(yieldSourceText({ apy: 0.028, source: 'vault', days: 30, otherApy: 0.126 })).toMatch(/2.80\s%\ssur 30 jours, 12.60\s%\ssur 7$/)
+    expect(yieldSourceText({ apy: 0.05, source: 'vault' })).toMatch(/^prix de part du coffre, 5.00\s%\ssur 7 jours$/)
   })
 })

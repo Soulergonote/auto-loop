@@ -1,5 +1,24 @@
 import type { Chain } from 'viem'
-import { arbitrum, avalanche, base, bsc, gnosis, hyperEvm, linea, mainnet, mantle, optimism, polygon, robinhood, sonic, unichain } from 'viem/chains'
+import {
+  arbitrum,
+  arc,
+  avalanche,
+  base,
+  bsc,
+  gnosis,
+  hyperEvm,
+  linea,
+  mainnet,
+  mantle,
+  megaeth,
+  monad,
+  optimism,
+  plasma,
+  polygon,
+  robinhood,
+  sonic,
+  unichain,
+} from 'viem/chains'
 
 /**
  * RPC per chain: VITE_RPC_URL_<chainId> if set (VITE_RPC_URL for Base, e.g. a local anvil fork), otherwise the
@@ -32,7 +51,7 @@ export function rpcUrls(chain: Chain): string[] {
 
 /**
  * Keyless RPCs that answer calls at an old block (PublicNode refuses them without a token), for the share-price growth
- * of vault tokens (tokenYield.ts). Checked 12 Nov 2026: state 7 and 30 days back, CORS open to the app's origin.
+ * of vault tokens (services/yield/vaults.ts). Checked 12 Nov 2026: state 7 and 30 days back, CORS open to the app's origin.
  */
 export const ARCHIVE_RPCS: Record<number, string[]> = {
   [mainnet.id]: ['https://eth.drpc.org', 'https://mainnet.gateway.tenderly.co', 'https://eth-mainnet.public.blastapi.io'],
@@ -40,6 +59,22 @@ export const ARCHIVE_RPCS: Record<number, string[]> = {
   [avalanche.id]: ['https://api.avax.network/ext/bc/C/rpc', 'https://avalanche-mainnet.gateway.tenderly.co'],
   // the chain's own RPC keeps under a day of state; dRPC answers 30 days back (CORS *), checked 12 Nov 2026
   [robinhood.id]: ['https://robinhood.drpc.org'],
+  // D8: every other network of the app, for the yield of any ERC-4626 collateral; each answered 31 days back, CORS open
+  // to the app's origin, checked 22 Dec 2026 (Arbitrum and BNB: only Blast; the official RPCs keep a few days of state)
+  [optimism.id]: ['https://mainnet.optimism.io', 'https://optimism.drpc.org'],
+  [bsc.id]: ['https://bsc-mainnet.public.blastapi.io', 'https://bsc.drpc.org'],
+  [gnosis.id]: ['https://rpc.gnosischain.com', 'https://gnosis.drpc.org'],
+  [unichain.id]: ['https://mainnet.unichain.org', 'https://unichain.drpc.org'],
+  [polygon.id]: ['https://polygon.drpc.org'],
+  [monad.id]: ['https://rpc.monad.xyz', 'https://rpc1.monad.xyz'],
+  [sonic.id]: ['https://rpc.soniclabs.com', 'https://sonic.drpc.org'],
+  [hyperEvm.id]: ['https://rpc.hyperliquid.xyz/evm', 'https://hyperliquid.drpc.org'],
+  [megaeth.id]: ['https://mainnet.megaeth.com/rpc', 'https://megaeth.drpc.org'],
+  [mantle.id]: ['https://rpc.mantle.xyz'],
+  [arc.id]: ['https://arc.drpc.org'],
+  [plasma.id]: ['https://rpc.plasma.to'],
+  [arbitrum.id]: ['https://arbitrum-one.public.blastapi.io'],
+  [linea.id]: ['https://rpc.linea.build', 'https://linea.drpc.org'],
 }
 
 /**
