@@ -116,6 +116,8 @@ export function ApyHistory({ borrow, supply, leverage, extra, tokens, pending, s
         {regime === 'spike' && <> L’APY du jour dépasse nettement sa moyenne sur 30 jours : c’est un pic, pas un régime.</>}
         {regime === 'dip' && <> L’APY du jour est nettement sous sa moyenne sur 30 jours.</>}
       </p>
+      {coll.history && tokens?.collateral && <TokenLine token={tokens.collateral} history={coll.history} window={window} />}
+      {debt.history && tokens?.debt && <TokenLine token={tokens.debt} history={debt.history} window={window} />}
       <p className="small muted">
         Taux de chaque jour ({source}) au levier de la boucle ({fmtX(leverage)}).
         {read ? (
@@ -126,8 +128,6 @@ export function ApyHistory({ borrow, supply, leverage, extra, tokens, pending, s
           extra !== 0 && ' Rendement du token et Merkl comptés à leur niveau du jour : leur historique n’est pas lu.'
         )}
       </p>
-      {coll.history && tokens?.collateral && <TokenLine token={tokens.collateral} history={coll.history} window={window} />}
-      {debt.history && tokens?.debt && <TokenLine token={tokens.debt} history={debt.history} window={window} />}
       {replay && <Backtest pair={replay} borrow={borrow} supply={supply} leverage={leverage} />}
     </Fold>
   )
