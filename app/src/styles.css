@@ -710,3 +710,25 @@ tr.dim > td { color: var(--muted); }
 .stress { margin: var(--s3) 0; }
 .stress-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
 @media (max-width: 732px) { .stress-fields { grid-template-columns: 1fr; } }
+
+/* A20 fiches de risque des stables */
+.stable-detail { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s3); background: var(--white); border: var(--bw) solid var(--ink); border-radius: var(--r); max-width: 860px; }
+.stable-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s4); margin: 0; font-size: var(--t-ui); text-align: left; }
+.stable-facts dt { font-weight: 700; }
+.stable-facts dd { margin: 0; }
+.stable-detail .reserves.variants { margin-top: 0; }
+table.stables td:not(.lead):not(.num) { font-size: var(--t-ui); }
+.scan-risk { margin: 0 0 var(--s3); }
+@media (max-width: 732px) {
+  .stable-facts { grid-template-columns: minmax(0, 1fr); gap: 0 0; }
+  .stable-facts dd { margin-bottom: var(--s2); }
+}
+.stables .nowrap { white-space: nowrap; }
+.stable-sources { list-style: none; margin: 0; padding: 0; border: var(--bw) solid var(--ink); border-radius: var(--r); font-size: var(--t-ui); }
+.stable-sources li { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(150px, 1fr) minmax(0, 1.4fr); gap: var(--s3); padding: var(--s2) var(--s3); border-top: 1px solid var(--rule); align-items: baseline; }
+.stable-sources li:first-child { border-top: 0; }
+.stable-source-place { font-weight: 600; }
+@media (max-width: 732px) {
+  table.stables.cards td { align-items: flex-start; }
+  .stable-sources li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
