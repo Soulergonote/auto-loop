@@ -56,6 +56,7 @@ import { V4View, type V4Seed } from '../features/loop/aavev4/V4View'
 import type { MorphoMarket } from '../protocols/morpho/markets'
 import { Scanner, type Pick } from '../features/scanner/Scanner'
 import { Positions } from '../features/positions/Positions'
+import { StableSheets } from '../features/stables/StableSheets'
 import { useQuery } from '@tanstack/react-query'
 import { snapshotQuery } from '../protocols/aave/snapshot'
 import { scanMarket, type ScanRow } from '../features/scanner/aaveScan'
@@ -66,9 +67,9 @@ import { PreviewBanner } from './PreviewBanner'
 import { SigningRecap } from '../ui/SigningRecap'
 import { TokenSelect } from '../features/loop/shared/TokenSelect'
 import { AaveView, type Seed } from '../features/loop/aave/AaveView'
-type View = 'loop' | 'scan' | 'positions'
+type View = 'loop' | 'scan' | 'stables' | 'positions'
 /** each screen has its own address, so a link or a reload lands on it */
-const HASHES: Record<View, string> = { loop: 'boucle', scan: 'scanner', positions: 'positions' }
+const HASHES: Record<View, string> = { loop: 'boucle', scan: 'scanner', stables: 'stables', positions: 'positions' }
 function viewFromHash(): View | undefined {
   const h = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]
   return (Object.keys(HASHES) as View[]).find((v) => HASHES[v] === h)
@@ -526,6 +527,7 @@ export function App() {
           [
             ['loop', 'Boucle'],
             ['scan', 'Scanner'],
+            ['stables', 'Stables'],
             ['positions', 'Positions'],
           ] as const
         ).map(([v, label]) => (
@@ -536,6 +538,7 @@ export function App() {
       </nav>
 
       {view === 'scan' && !DEMO && <Scanner onPick={openPick} onPickMorpho={openMorpho} onPickV4={openV4} />}
+      {view === 'stables' && !DEMO && <StableSheets />}
       {view === 'positions' && !DEMO && (
         <Positions
           account={address}

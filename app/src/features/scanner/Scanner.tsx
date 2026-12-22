@@ -48,6 +48,7 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { gradeOf, pairHaircut, sheetOf } from '../../domain/stableRisk'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -73,7 +74,7 @@ type Filter = ScannerPrefs['filter']
 type Protocol = ScannerPrefs['protocol']
 type Capacity = ScannerPrefs['capacity']
 /** sortable columns; numbers sort high first on the first click, the pair A to Z */
-type SortKey = 'pair' | 'leverage' | 'apy' | 'spread' | 'rewardsApy' | 'capacityUsd' | 'gainUsd' | HistoryKey
+type SortKey = 'pair' | 'leverage' | 'apy' | 'riskApy' | 'spread' | 'rewardsApy' | 'capacityUsd' | 'gainUsd' | HistoryKey
 /** A6: sorted on the line's 30-day series (average, or deviation with the steadiest first); lines without one last */
 type HistoryKey = 'apy30' | 'stability'
 const isHistoryKey = (k: SortKey): k is HistoryKey => k === 'apy30' || k === 'stability'
@@ -148,6 +149,13 @@ type Line = {
   series?: SeriesSource
   /** opens the pair in the Boucle; none for a read-only line (Aave v4 where no aggregator quotes) */
   open?: () => void
+}
+
+/** A20: « note C / A, décote 1,60 % par an » of a stable pair at its leverage */
+function riskTitle(l: { pair: string; leverage: number }) {
+  const [c, d] = l.pair.split(' / ')
+  const cut = pairHaircut(l.pair, l.leverage) ?? 0
+  return `note ${gradeOf(sheetOf(c)).grade} / ${gradeOf(sheetOf(d)).grade}, décote ${fmtPct(cut)} par an au levier ${fmtX(l.leverage, true)}`
 }
 
 const ptTag = (expiry: number) => (
@@ -616,6 +624,11 @@ export function Scanner({
   const historySort = isHistoryKey(sort.key)
   // A5: « Trier sans le bonus Merkl » ranks, and picks the best market of a group, on the APY after the dated bonuses
   const apyOf = (l: Line) => (noBonus ? l.apyAfterRewards : l.apy)
+  // A20: a stable pair's APY minus the yearly haircut of its legs' risk sheets (none for other pairs)
+  const riskApyOf = (l: Line) => {
+    const cut = l.stable ? pairHaircut(l.pair, l.leverage) : undefined
+    return cut === undefined ? undefined : apyOf(l) - cut
+  }
   const unsorted = groupLines(shown, apyOf)
   /** the groups in the chosen order; a history sort uses `history` (line key → its value), lines without one last */
   const order = (history?: Map<string, number>) =>
@@ -629,6 +642,12 @@ export function Scanner({
         const hb = history?.get(b.key)
         if (ha === undefined || hb === undefined) return ha !== undefined ? -1 : hb !== undefined ? 1 : apyOf(b) - apyOf(a)
         return sort.desc ? hb - ha : ha - hb
+      }
+      if (sort.key === 'riskApy') {
+        const ra = riskApyOf(a)
+        const rb = riskApyOf(b)
+        if (ra === undefined || rb === undefined) return ra !== undefined ? -1 : rb !== undefined ? 1 : apyOf(b) - apyOf(a)
+        return sort.desc ? rb - ra : ra - rb
       }
       const d = sort.key === 'pair' ? a.pair.localeCompare(b.pair) : sort.key === 'apy' ? apyOf(a) - apyOf(b) : a[sort.key] - b[sort.key]
       return sort.desc ? -d : d
@@ -685,7 +704,7 @@ export function Scanner({
   const hasRest = top.rest.length > 0
   const unreadRows = unread.map((p) => (
     <tr key={`pin-${p.group}`} className={`dim ${hasRest && p.group === lastPinned ? 'pinned-last' : ''}`}>
-      <td className="lead" colSpan={amountUsd !== undefined ? 10 : 9}>
+      <td className="lead" colSpan={amountUsd !== undefined ? 11 : 10}>
         <b className="scan-pair">
           <PinStar on pair={p.pair} onClick={() => flipPin(p)} />
           {p.pair}
@@ -847,6 +866,7 @@ export function Scanner({
                 {head('pair', 'Paire', false)}
                 {head('leverage', 'Levier')}
                 {head('apy', 'APY net')}
+                {head('riskApy', 'Ajusté risque', true, true)}
                 {head('spread', 'Écart', true, true)}
                 {head('rewardsApy', 'Bonus Merkl', true, true)}
                 {head('apy30', 'Moy. 30 j', true, true)}
@@ -916,6 +936,18 @@ export function Scanner({
                           </div>
                         )}
                       </td>
+                      {(() => {
+                        const v = riskApyOf(r)
+                        return (
+                          <td
+                            data-label="Ajusté risque"
+                            className={`num detail ${v !== undefined && v < 0 ? 'bad' : ''}`}
+                            title={v !== undefined ? riskTitle(r) : undefined}
+                          >
+                            {v !== undefined ? fmtPct(v) : <span className="na">—</span>}
+                          </td>
+                        )
+                      })()}
                       <td data-label="Écart" className={`num detail ${r.spread < 0 ? 'bad' : ''}`}>
                         {fmtPct(r.spread)}
                       </td>
@@ -965,7 +997,15 @@ export function Scanner({
                     </tr>
                     {open && (
                       <tr className="scan-detail">
-                        <td colSpan={amountUsd !== undefined ? 10 : 9}>
+                        <td colSpan={amountUsd !== undefined ? 11 : 10}>
+                          {riskApyOf(r) !== undefined && (
+                            <p className="muted small scan-risk">
+                              Ajusté du risque : <b>{fmtPct(riskApyOf(r)!)}</b> ({riskTitle(r)}).{' '}
+                              <a href="#stables" onClick={(e) => e.stopPropagation()}>
+                                Fiches des stables
+                              </a>
+                            </p>
+                          )}
                           <ApyBreakdown line={r} bonusUrls={bonusUrls(r)} />
                           {variants.length > 0 && (
                             <table className="reserves variants">
@@ -1030,7 +1070,7 @@ export function Scanner({
                 visible.length < 5 &&
                 Array.from({ length: 5 - visible.length }, (_, i) => (
                   <tr key={`skel-${i}`}>
-                    <td className="lead" colSpan={amountUsd !== undefined ? 10 : 9}>
+                    <td className="lead" colSpan={amountUsd !== undefined ? 11 : 10}>
                       <Skel w={16} />
                     </td>
                   </tr>
@@ -1075,6 +1115,11 @@ export function Scanner({
             » le signale. Pour un PT Pendle (étiquette « PT · J−N », jours avant l’échéance), c’est l’APY fixe de son marché Pendle, valable jusqu’à l’échéance.
             « Détail » montre l’APY net, une ligne par contribution ; « + N marchés » regroupe les autres marchés Morpho de la même paire sur le même réseau
             (autre LLTV ou autre oracle).
+          </p>
+          <p className="muted small">
+            « Ajusté risque », pour une paire de deux stables USD : l’APY net moins la décote annuelle des fiches de risque (onglet Stables), au levier : levier
+            × décote du collatéral − (levier − 1) × décote de la dette, jamais moins que celle du collatéral. Un risque partagé par les deux jambes (sUSDe
+            contre USDe) se compense ainsi ; un stable sans fiche compte en note D.
           </p>
           <p className="muted small">
             « Moy. 30 j » est l’APY net moyen des 30 derniers jours au levier de la ligne, « Stabilité » son écart-type (la plus stable en tête) : la courbe de
