@@ -77,7 +77,7 @@ export function CompareChart({ series, names }: { series: (RatePoint[] | undefin
         <span className="linechart-y" style={{ top: '100%', transform: 'translateY(-100%)' }}>
           {fmtPct(lo + pad)}
         </span>
-        {crossesZero && (
+        {crossesZero && y(0) > H * 0.12 && y(0) < H * 0.88 && (
           <span className="linechart-y" style={{ top: pct(0), transform: 'translateY(-50%)' }}>
             0
           </span>
