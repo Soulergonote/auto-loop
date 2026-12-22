@@ -135,11 +135,9 @@ export function Elsewhere({
         <thead>
           <tr>
             <th>Protocole</th>
-            <th className="num">Paires</th>
             <th>Meilleure boucle</th>
             <th className="num">vs ici</th>
             <th className="num">Au-dessus</th>
-            <th>Verdict</th>
           </tr>
         </thead>
         <tbody>
@@ -154,17 +152,20 @@ export function Elsewhere({
               >
                 <td className="lead">
                   <b>{v.protocol}</b>
-                  <div className="muted small">{v.networks.length > 0 ? v.networks.join(', ') : pending ? 'en lecture' : 'rien de lu'}</div>
-                </td>
-                <td data-label="Paires" className="num">
-                  {v.pairs}
+                  <div className="muted small">
+                    {v.pairs} paire{v.pairs > 1 ? 's' : ''}
+                    {v.networks.length > 0 ? ` · ${v.networks.join(', ')}` : pending ? ' · en lecture' : ''}
+                  </div>
+                  <div className="tags">
+                    <VerdictTag v={v} />
+                  </div>
                 </td>
                 <td data-label="Meilleure boucle">
                   {v.best ? (
                     <>
-                      <strong className={v.best.apy < 0 ? 'bad' : 'good'}>{fmtPct(v.best.apy)}</strong> · {v.best.pair}
+                      <strong className={v.best.apy < 0 ? 'bad' : 'good'}>{fmtPct(v.best.apy)}</strong>
                       <div className="muted small">
-                        {v.best.source.network} · {fmtX(v.best.leverage, true)}
+                        {v.best.pair} · {v.best.source.network} · {fmtX(v.best.leverage, true)}
                       </div>
                     </>
                   ) : pending ? (
@@ -179,9 +180,6 @@ export function Elsewhere({
                 <td data-label="Au-dessus" className="num">
                   {v.beat}
                   {v.beat > 0 && <div className="muted small">{fmtDollars(v.beatCapacityUsd, true)}</div>}
-                </td>
-                <td data-label="Verdict">
-                  <VerdictTag v={v} />
                 </td>
               </tr>
             )
