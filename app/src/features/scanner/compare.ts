@@ -112,14 +112,15 @@ export function compareFigures(l: CompareInput, equityUsd: number): CompareFigur
 }
 
 /**
- * Index of the best value of a row, or undefined when fewer than two columns have one or they all tie. `high`: the
- * larger wins (APY, capacity), else the smaller (cost, deviation, drawdown).
+ * Columns holding the best value of a row (several on a tie), none when fewer than two columns have one or they all
+ * tie. `high`: the larger wins (APY, capacity), else the smaller (cost, deviation, drawdown).
  */
-export function bestIndex(values: (number | undefined)[], high: boolean): number | undefined {
+export function bestIndexes(values: (number | undefined)[], high: boolean): number[] {
   const known = values.flatMap((v, i) => (v === undefined || !Number.isFinite(v) ? [] : [{ v, i }]))
-  if (known.length < 2) return undefined
-  const best = known.reduce((a, b) => (high ? (b.v > a.v ? b : a) : b.v < a.v ? b : a))
-  return known.every((k) => Math.abs(k.v - best.v) < 1e-9) ? undefined : best.i
+  if (known.length < 2) return []
+  const best = high ? Math.max(...known.map((k) => k.v)) : Math.min(...known.map((k) => k.v))
+  const winners = known.filter((k) => Math.abs(k.v - best) < 1e-9).map((k) => k.i)
+  return winners.length === known.length ? [] : winners
 }
 
 /** The overlaid chart's days: every day some series has, each series' value that day (undefined where it has none). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignSeries, bestIndex, cleanCompared, compareFigures, MAX_COMPARED, toggleCompared, type Compared } from './compare'
+import { alignSeries, bestIndexes, cleanCompared, compareFigures, MAX_COMPARED, toggleCompared, type Compared } from './compare'
 
 const item = (n: number): Compared => ({ group: `g${n}`, pair: `P${n} / USDC`, place: 'Aave · Base' })
 
@@ -21,12 +21,13 @@ describe('cleanCompared', () => {
   })
 })
 
-describe('bestIndex', () => {
-  it('picks the highest or lowest, nothing on a tie or a single value', () => {
-    expect(bestIndex([0.05, 0.08, 0.07], true)).toBe(1)
-    expect(bestIndex([10, 3, undefined], false)).toBe(1)
-    expect(bestIndex([0.05, undefined], true)).toBeUndefined()
-    expect(bestIndex([2, 2], true)).toBeUndefined()
+describe('bestIndexes', () => {
+  it('picks the highest or lowest (ties together), nothing when all tie or a single value', () => {
+    expect(bestIndexes([0.05, 0.08, 0.07], true)).toEqual([1])
+    expect(bestIndexes([10, 3, undefined], false)).toEqual([1])
+    expect(bestIndexes([3, 10, 3], false)).toEqual([0, 2])
+    expect(bestIndexes([0.05, undefined], true)).toEqual([])
+    expect(bestIndexes([2, 2], true)).toEqual([])
   })
 })
 

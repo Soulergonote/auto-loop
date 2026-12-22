@@ -69,7 +69,7 @@
   .compare-place { font-size: 0; }
   .compare-place .with-logo { display: block; font-size: var(--t-label); line-height: 1.4; }
   .compare-table td .tags { flex-direction: column; align-items: flex-end; }
-  .compare-table td .tag { white-space: normal; overflow: visible; line-height: 1.3; padding: 2px 4px; text-align: right; }
+  .compare-table td .tag { white-space: normal; overflow: visible; font-size: 11px; line-height: 1.3; padding: 2px 4px; text-align: right; }
   .compare-head .btn { width: 100%; min-height: 36px; padding: 0 var(--s1); }
   .compare-table td.num { white-space: normal; overflow-wrap: anywhere; }
   .compare-toggle { min-height: 28px; padding: 0 var(--s2); }

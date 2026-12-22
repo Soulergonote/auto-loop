@@ -3,7 +3,16 @@ import { ExtLink } from '../../ui/ExtLink'
 import { Card, Skel } from '../../ui/primitives'
 import { Place } from '../../ui/Logo'
 import { fmtDate, fmtDays, fmtDollars, fmtPct, fmtX } from '../../ui/format'
-import { bestIndex, COMPARE_DEFAULT_USD, COMPARE_LETTERS, compareFigures, MAX_COMPARED, type CompareFigures, type CompareInput, type Compared } from './compare'
+import {
+  bestIndexes,
+  COMPARE_DEFAULT_USD,
+  COMPARE_LETTERS,
+  compareFigures,
+  MAX_COMPARED,
+  type CompareFigures,
+  type CompareInput,
+  type Compared,
+} from './compare'
 import { CompareChart, LineKey } from './CompareChart'
 import './compare.css'
 
@@ -100,13 +109,13 @@ export function Compare({
             ]
           : []),
         {
-          label: 'Moy. 30 j',
+          label: 'Moy. 30\u00a0j',
           value: (f) => (f.average !== undefined ? fmtPct(f.average) : na),
           best: { of: (f) => f.average, high: true },
           tone: (f) => signedTone(f.average),
         },
         {
-          label: 'Plus bas 30 j',
+          label: 'Plus bas 30\u00a0j',
           value: (f) => (f.minApy !== undefined ? fmtPct(f.minApy) : na),
           best: { of: (f) => f.minApy, high: true },
           tone: (f) => signedTone(f.minApy),
@@ -139,7 +148,7 @@ export function Compare({
       rows: [
         { label: 'Levier', value: (f) => fmtX(f.leverage, true) },
         {
-          label: 'Recul max 90 j',
+          label: 'Recul max 90\u00a0j',
           hint: 'du prix collatéral / dette',
           value: (f) =>
             f.drawdown !== undefined ? (
@@ -264,11 +273,11 @@ export function Compare({
                 </tr>
                 {s.rows.map((r) => {
                   const best = r.best
-                    ? bestIndex(
+                    ? bestIndexes(
                         figures.map((f) => (f ? r.best!.of(f) : undefined)),
                         r.best.high,
                       )
-                    : undefined
+                    : []
                   return (
                     <tr key={r.label}>
                       <th scope="row">
@@ -279,9 +288,9 @@ export function Compare({
                         const f = figures[i]
                         const l = lines[i]
                         return (
-                          <td key={it.group} className={`num ${f && r.tone?.(f) ? r.tone(f) : ''} ${best === i ? 'best' : ''}`}>
+                          <td key={it.group} className={`num ${f && r.tone?.(f) ? r.tone(f) : ''} ${best.includes(i) ? 'best' : ''}`}>
                             {f && l ? r.value(f, l) : reading ? <Skel w={5} /> : na}
-                            {best === i && <span className="sr-only"> (meilleur)</span>}
+                            {best.includes(i) && <span className="sr-only"> (meilleur)</span>}
                           </td>
                         )
                       })}
