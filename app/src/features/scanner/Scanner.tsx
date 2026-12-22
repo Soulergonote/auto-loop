@@ -48,6 +48,8 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { Elsewhere } from './Elsewhere'
+import { bestHere } from './elsewhereScan'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -1107,6 +1109,15 @@ export function Scanner({
           </p>
         </Fold>
       </Card>
+      <Elsewhere
+        ready={loading === 0}
+        targetHf={targetHf}
+        filter={filter}
+        showNegative={showNegative}
+        words={words}
+        minCapacity={minCapacity}
+        here={bestHere(shown)}
+      />
     </>
   )
 }
