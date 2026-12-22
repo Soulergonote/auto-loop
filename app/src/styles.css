@@ -710,3 +710,7 @@ tr.dim > td { color: var(--muted); }
 .stress { margin: var(--s3) 0; }
 .stress-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2) var(--s3); margin-bottom: var(--s2); }
 @media (max-width: 732px) { .stress-fields { grid-template-columns: 1fr; } }
+
+/* M18: the Scanner's two sides (Boucler / Prêter), and the lending table */
+.scanner-sides { margin-bottom: var(--s4); }
+.lend-intro { margin: 0 0 var(--s3); max-width: 72ch; }

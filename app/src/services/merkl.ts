@@ -200,7 +200,8 @@ export function v4BonusPage(pages: BonusPage[] | undefined, asset: string, side:
  * rule) is a condition the app does not check: kept, flagged.
  */
 export type MorphoCampaign = {
-  side: 'collateral' | 'borrow'
+  /** M18: « supply » pays the lenders of a market (the loan token), not a loop */
+  side: 'collateral' | 'borrow' | 'supply'
   /** the market's id (lowercase), or undefined for a campaign on the token in any market */
   market?: string
   /** collateral (collateral side) or loan token (borrow side), lowercase */
@@ -219,6 +220,8 @@ const MORPHO_KINDS: Record<string, { side: MorphoCampaign['side']; single: boole
   MORPHOCOLLATERAL_SINGLETOKEN: { side: 'collateral', single: true },
   MORPHOBORROW: { side: 'borrow', single: false },
   MORPHOBORROW_SINGLETOKEN: { side: 'borrow', single: true },
+  MORPHOSUPPLY: { side: 'supply', single: false },
+  MORPHOSUPPLY_SINGLETOKEN: { side: 'supply', single: true },
 }
 
 export function toMorphoCampaign(o: Opportunity): MorphoCampaign | undefined {
@@ -292,7 +295,7 @@ export const NO_MORPHO_MERKL: MorphoMerkl = { collateralApr: 0, borrowApr: 0, co
 export function morphoMerkl(all: MorphoCampaign[] | undefined, market: { id: string; collateral: string; loan: string }, nowMs = Date.now()): MorphoMerkl {
   const id = market.id.toLowerCase()
   const fits = (c: MorphoCampaign) =>
-    c.token === (c.side === 'collateral' ? market.collateral : market.loan).toLowerCase() && (c.market === undefined || c.market === id)
+    c.side !== 'supply' && c.token === (c.side === 'collateral' ? market.collateral : market.loan).toLowerCase() && (c.market === undefined || c.market === id)
   const counted = (all ?? []).filter(fits)
   if (!counted.length) return NO_MORPHO_MERKL
   const page = (side: MorphoCampaign['side']) => counted.filter((c) => c.side === side && c.merklUrl).sort((a, b) => b.apr - a.apr)[0]?.merklUrl
