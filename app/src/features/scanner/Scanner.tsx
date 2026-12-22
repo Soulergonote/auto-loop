@@ -48,6 +48,8 @@ import { apyLines, type ApyParts } from '../../domain/apyParts'
 import { SCANNABLE, SCANNABLE_MORPHO, ptTokensOf } from './snapshotPlan'
 import { scannerSnapshotAt } from '../../services/scannerSnapshot'
 import { stabilityStats } from '../../domain/apyHistory'
+import { Compare, CompareToggle, type CompareLine } from './Compare'
+import { loadCompared, MAX_COMPARED, saveCompared, toggleCompared, type Compared } from './compare'
 
 /** A pair to show in the Boucle screen; tab opens it on « Réinvestir » (positions' Merkl rewards) or « Renouveler » (a PT near maturity). */
 export type Pick = {
@@ -280,6 +282,14 @@ export function Scanner({
       const next = togglePin(ps, pin)
       savePins(next)
       return next
+    })
+  // A7: pairs side by side in the comparator, in this browser
+  const [compared, setCompared] = useState(loadCompared)
+  const changeCompared = (next: (list: Compared[]) => Compared[]) =>
+    setCompared((list) => {
+      const out = next(list)
+      saveCompared(out)
+      return out
     })
   // capital to loop, USD: rates right after the loop, gain a year, pairs too small greyed
   const [amountText, setAmountText] = useState('')
@@ -570,22 +580,34 @@ export function Scanner({
   }
 
   // past depeg of the correlated pairs (I4): daily prices over 90 days, one DefiLlama request per 25 tokens
+  // A7: the best line of each compared group, among every line read (the content filters do not hide it)
+  const comparedLines = useMemo(
+    () =>
+      compared.map((c) =>
+        rows
+          .filter((r) => r.group === c.group)
+          .reduce<Line | undefined>((best, r) => (!best || (noBonus ? r.apyAfterRewards > best.apyAfterRewards : r.apy > best.apy) ? r : best), undefined),
+      ),
+    [compared, rows, noBonus],
+  )
   const depegTokens = useMemo(() => {
-    const all = rows
-      .filter((r) => r.correlated)
-      .flatMap((r) => [
-        { chainId: r.tokens.chainId, address: r.tokens.collateral },
-        { chainId: r.tokens.chainId, address: r.tokens.debt },
-      ])
+    const all = [...rows.filter((r) => r.correlated), ...comparedLines.flatMap((l) => (l && !l.correlated ? [l] : []))].flatMap((r) => [
+      { chainId: r.tokens.chainId, address: r.tokens.collateral },
+      { chainId: r.tokens.chainId, address: r.tokens.debt },
+    ])
     return [...new Map(all.map((t) => [tokenKey(t), t])).values()]
-  }, [rows])
+  }, [rows, comparedLines])
   const charts = useQuery(priceChartsQuery(depegTokens, { days: DEPEG_DAYS, period: '1d' }))
+  /** largest fall of the line's collateral / debt price ratio over DEPEG_DAYS; undefined while read or unpriced */
+  const ratioDrawdown = (r: Line) => {
+    const a = charts.data?.get(tokenKey({ chainId: r.tokens.chainId, address: r.tokens.collateral }))
+    const b = charts.data?.get(tokenKey({ chainId: r.tokens.chainId, address: r.tokens.debt }))
+    return a && b ? maxDrawdown(despike(ratioSeries(a, b, 12 * 3600))) : undefined
+  }
   const depegTag = (r: Line) => {
-    if (!r.correlated || !charts.data) return null
-    const a = charts.data.get(tokenKey({ chainId: r.tokens.chainId, address: r.tokens.collateral }))
-    const b = charts.data.get(tokenKey({ chainId: r.tokens.chainId, address: r.tokens.debt }))
-    if (!a || !b) return null
-    const dd = maxDrawdown(despike(ratioSeries(a, b, 12 * 3600)))
+    if (!r.correlated) return null
+    const dd = ratioDrawdown(r)
+    if (dd === undefined) return null
     return depegTone(dd, true) === 'good' ? null : (
       <Tag key="depeg" tone="warn">
         décroché −{fmtPct(dd, 1)} sur {DEPEG_DAYS} j
@@ -663,9 +685,17 @@ export function Scanner({
     const split = pinFirst(gs, pinned)
     return { pinned: split.pinned, rest: all ? split.rest : split.rest.slice(0, ROWS), more: split.rest.length }
   }
-  const sparks = useSparklines(
-    (historySort ? byToday : (({ pinned: p, rest }) => [...p, ...rest])(firstRows(byToday))).map((g) => g.head),
-    !historySort || loading === 0,
+  const sparkLines = (historySort ? byToday : (({ pinned: p, rest }) => [...p, ...rest])(firstRows(byToday))).map((g) => g.head)
+  const sparks = useSparklines([...sparkLines, ...comparedLines.filter((l): l is Line => !!l && !sparkLines.includes(l))], !historySort || loading === 0)
+  const compareLines = comparedLines.map(
+    (l): CompareLine | undefined =>
+      l && {
+        ...l,
+        kind: l.parts.nativeFixed ? 'pt' : l.stable ? 'stable' : l.correlated ? 'correlated' : 'other',
+        points: sparks.points.get(l.key),
+        drawdown: ratioDrawdown(l),
+        tags: [...l.tags, depegTag(l)],
+      },
   )
   const stats = new Map(
     unsorted.flatMap((g) => {
@@ -799,6 +829,15 @@ export function Scanner({
           <input type="checkbox" checked={noBonus} onChange={(e) => setNoBonus(e.target.checked)} /> Trier sans le bonus Merkl
         </label>
       </Card>
+      <Compare
+        items={compared}
+        lines={compareLines}
+        amountUsd={amountUsd}
+        hf={hf}
+        reading={loading > 0}
+        onRemove={(group) => changeCompared((list) => list.filter((c) => c.group !== group))}
+        onClear={() => changeCompared(() => [])}
+      />
       <Card title={`Meilleures boucles · HF visé ${hf}`} aside={status && <span className="scan-status">{status}</span>}>
         {failed.length > 0 && loading === 0 && (
           <Notice>
@@ -902,6 +941,12 @@ export function Scanner({
                           >
                             {open ? 'Masquer le détail' : 'Détail'}
                           </button>
+                          <CompareToggle
+                            index={compared.findIndex((c) => c.group === r.group)}
+                            full={compared.length >= MAX_COMPARED}
+                            pair={r.pair}
+                            onClick={() => changeCompared((list) => toggleCompared(list, { group: r.group, pair: r.pair, place: r.place }))}
+                          />
                         </div>
                       </td>
                       <td data-label="Levier" className="num">
