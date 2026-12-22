@@ -107,6 +107,7 @@ export function LeverageSlider({
   aside,
   floor,
   hf,
+  best,
 }: {
   label?: string
   value: number
@@ -120,6 +121,8 @@ export function LeverageSlider({
   floor?: string
   /** X11: a second field shows the health factor of the chosen leverage; typing one moves the slider to it */
   hf?: SliderHf
+  /** A15: the leverage with the highest expected gain, marked on the track; its label moves the slider to it */
+  best?: number
 }) {
   const id = useId()
   const [typed, setTyped] = useState<string>()
@@ -194,9 +197,22 @@ export function LeverageSlider({
           {ticks.map((m) => (
             <i key={m} style={{ left: at(m) }} />
           ))}
+          {best !== undefined && best >= min && best <= max && <b className="lev-best" style={{ left: at(best) }} />}
         </div>
         <span className="lev-bounds">
           <span>{floor ?? fmtX(min)}</span>
+          {best !== undefined && best >= min && best <= max && (
+            <button
+              type="button"
+              className="lev-best-btn"
+              disabled={Math.abs(best - value) < step / 2}
+              onClick={() => onChange(clamp(best))}
+              title="Levier au meilleur gain espéré, risque de liquidation déduit"
+            >
+              <b className="lev-best-dot" aria-hidden="true" />
+              optimal {fmtX(best, true)}
+            </button>
+          )}
           <span>{fmtX(max)}</span>
         </span>
       </div>
