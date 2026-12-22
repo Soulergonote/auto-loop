@@ -22,6 +22,7 @@ import { isCorrelated } from '../../../domain/pairs'
 import { exitIssues, exitSellAmount } from '../../../domain/exitCheck'
 import { apyTone, hfThresholds, hfTone } from '../../../ui/tone'
 import { RiskPanel } from '../shared/RiskPanel'
+import { OptimalLeverageFold, bestLeverage, costsAt, useOptimalLeverage } from '../shared/OptimalLeverage'
 import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
@@ -237,6 +238,22 @@ export function V4OpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: V4Ctx; see
   const breakEven = costs && apy !== undefined ? breakEvenDays(capitalBase, apy, costs.total) : undefined
   const horizonGain = horizonYield !== undefined && Number.isFinite(horizonYield) ? ((Number(capitalBase) / 1e8) * horizonYield * horizon) / 365 : undefined
   const effectiveLev = !unreal && finite && Math.abs(loopLev - lev) >= 0.05 ? loopLev : undefined
+  // A15: the leverage with the best expected gain once the liquidation penalty is weighted by its chance
+  const v4Bonus = ctx.pair.collateral.maxLiquidationBonus ?? 0
+  const optimal = useOptimalLeverage({
+    pair: { chainId: net.chain.id, collateral: C, debt: L, correlated },
+    horizon,
+    supplyApy: rateOf(rates.supply),
+    borrowApy,
+    capitalUsd: Number(capitalBase) / 1e8,
+    threshold: cf,
+    apyAt: (x) => collateralApy * x - borrowApy * (x - 1) + ctx.supplyRewardApy * x + ctx.borrowRewardApy * (x - 1),
+    costAt: costsAt(costs, loopLev),
+    bonus: v4Bonus,
+    closeFactor: 1,
+    min: sliderMin,
+    max: sliderMax,
+  })
   if (costs && horizonYield !== undefined && horizonYield < 0 && apy !== undefined && apy > 0)
     warnings.push(`Les coûts (${fmtUsd(costs.total)}) dépassent le rendement sur ${fmtDays(horizon)} avec ce capital. Augmenter le capital ou la durée.`)
 
@@ -418,6 +435,7 @@ export function V4OpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: V4Ctx; see
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
             hf={{ threshold: cf, correlated }}
+            best={bestLeverage(optimal)}
           />
         </div>
 
@@ -451,6 +469,14 @@ export function V4OpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: V4Ctx; see
           {ctx.common}
           <SlippageHorizonFields slippage={slippage} setSlippage={setSlippage} pt={false} horizonText={horizonText} setHorizon={setHorizon} />
         </SettingsFold>
+
+        <OptimalLeverageFold
+          optimal={optimal}
+          pair={{ chainId: net.chain.id, collateral: C, debt: L, correlated }}
+          leverage={lev}
+          onApply={setLeverage}
+          penaltyNote={`Pénalité Aave v4 : bonus de liquidation jusqu’à ${fmtPct(v4Bonus, 1)} sur ${C.symbol}, compté au maximum et sur toute la dette.`}
+        />
 
         {hf !== undefined && loopLev !== undefined && (
           <RiskPanel

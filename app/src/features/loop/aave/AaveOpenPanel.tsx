@@ -5,6 +5,8 @@ import { protocolName, wrappedNative, QUOTE_MODE, type AggregatorChoice, type To
 import { campaignYields, campaignsForPair, daysLeft, eligibleForPosition, endingRewards, rewardsOverHorizon } from '../../../services/merkl'
 import { CampaignTable } from '../shared/CampaignTable'
 import { RiskPanel } from '../shared/RiskPanel'
+import { OptimalLeverageFold, bestLeverage, costsAt, useOptimalLeverage } from '../shared/OptimalLeverage'
+import { aaveCloseFactor } from '../../../domain/optimalLeverage'
 import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { thresholdOf } from '../../../domain/positionBar'
@@ -424,6 +426,24 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
       : undefined
   // what the capital earns over the planned time, costs paid (horizonYield is annualised)
   const horizonGain = horizonYield !== undefined && Number.isFinite(horizonYield) ? ((Number(capitalBase) / 1e8) * horizonYield * horizon) / 365 : undefined
+  // A15: the leverage with the best expected gain once the liquidation penalty is weighted by its chance
+  const optimal = useOptimalLeverage({
+    pair: { chainId: market.chain.id, collateral: C.token, debt: D.token, correlated },
+    horizon,
+    supplyApy,
+    borrowApy,
+    capitalUsd: Number(capitalBase) / 1e8,
+    threshold: C.config.liquidationThresholdBps / 10_000,
+    apyAt: (L) =>
+      netApy(L, supplyApy, borrowApy) +
+      loopNativeApy(L, cNative, D.native) +
+      (eligibility ? rewardsOverHorizon(campaignYields(eligibility.pair, L, C, D), horizon) : 0),
+    costAt: costsAt(costs, loopLev),
+    bonus: Math.max(0, C.config.liquidationBonusBps / 10_000 - 1),
+    closeFactor: aaveCloseFactor,
+    min: sliderMin,
+    max: sliderMax,
+  })
   // leverage once the swap is done, shown beside the slider when it differs from the chosen one
   const effectiveLev = !unreal && loopLev !== undefined && Number.isFinite(loopLev) && Math.abs(loopLev - lev) >= 0.05 ? loopLev : undefined
   // a rate far from its own average does not last: the APY above would not either
@@ -688,6 +708,7 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
             hf={{ threshold: C.config.liquidationThresholdBps / 10_000, correlated }}
+            best={bestLeverage(optimal)}
           />
         </div>
 
@@ -752,6 +773,14 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
             </label>
           )}
         </SettingsFold>
+
+        <OptimalLeverageFold
+          optimal={optimal}
+          pair={{ chainId: market.chain.id, collateral: C.token, debt: D.token, correlated }}
+          leverage={lev}
+          onApply={setLeverage}
+          penaltyNote={`Pénalité Aave : bonus de liquidation de ${fmtPct(Math.max(0, C.config.liquidationBonusBps / 10_000 - 1), 1)} sur la moitié de la dette (toute la dette sous 2 000 $).`}
+        />
 
         {proj && loopLev !== undefined && (
           <RiskPanel

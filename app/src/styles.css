@@ -284,6 +284,17 @@ input[type='range']::-moz-range-thumb { width: 16px; height: 22px; background: v
 /* U7: the track turns amber then red where the health factor falls under the charter's thresholds (zonedTrack in
    primitives.tsx), the « HF visé » field gives the number */
 .lev-bounds { display: flex; justify-content: space-between; font-size: var(--t-label); color: var(--muted); margin-top: 2px; }
+/* A15: the leverage with the best expected gain, a small diamond on the ticks and a link-like button between the bounds */
+.lev-best, .lev-best-dot { width: 9px; height: 9px; background: var(--act); border: var(--bw-sm) solid var(--ink); transform: rotate(45deg); }
+.lev-best { position: absolute; top: -1px; margin-left: -3.5px; }
+.lev-best-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 1px; }
+.lev-best-btn { all: unset; cursor: pointer; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.lev-best-btn:disabled { cursor: default; text-decoration: none; color: var(--muted); }
+.lev-best-btn:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+.reserves.optimal .tag-gap { margin-left: var(--s2); }
+.reserves.optimal tr.best td { font-weight: 700; }
+.reserves.optimal td:first-child { white-space: nowrap; }
+@media (max-width: 732px) { .reserves.optimal .opt-pen { display: none; } }
 
 /* ---------- information ---------- */
 .tag { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; font: 600 var(--t-label)/20px var(--f-body); padding: 0 6px; border: var(--bw-sm) solid var(--ink); border-radius: var(--r-xs); background: var(--white); color: var(--ink); white-space: nowrap; }

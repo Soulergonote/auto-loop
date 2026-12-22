@@ -32,6 +32,8 @@ export type V4Reserve = {
   ending: { supply: EndingReward; borrow: EndingReward }
   /** share of the collateral's value that backs debt (the liquidation line), 0 when it is not a collateral */
   collateralFactor: number
+  /** highest liquidation bonus on this collateral, fraction (0.05); the bonus grows to it as the health factor falls (A15) */
+  maxLiquidationBonus?: number
   /** risk premium this collateral adds to the borrow rate, as a fraction of the base rate */
   collateralRisk: number
   canCollateral: boolean
@@ -51,7 +53,7 @@ const QUERY = `query($chainIds: [ChainId!]!) { reserves(request: { query: { chai
   summary { supplyApy { value } borrowApy { value } underlyingApy { value }
     borrowable { exchange { value } exchangeRate { value } } suppliable { exchange { value } }
     rewards { __typename ... on MerklSupplyReward { extraApy { value } endDate } ... on MerklBorrowReward { discountApy { value } endDate } } }
-  settings { collateralFactor { value } collateralRisk { value } }
+  settings { collateralFactor { value } collateralRisk { value } maxLiquidationBonus { value } }
 } }`
 
 type Num = { value: string } | null
@@ -77,7 +79,7 @@ type Raw = {
     suppliable: { exchange: Num }
     rewards: { __typename: string; extraApy?: Num; discountApy?: Num; endDate?: string }[]
   }
-  settings: { collateralFactor: Num; collateralRisk: Num }
+  settings: { collateralFactor: Num; collateralRisk: Num; maxLiquidationBonus?: Num }
 }
 
 const num = (n: Num | undefined) => {
@@ -152,6 +154,7 @@ export function parseV4Reserves(raw: Raw[]): V4Reserve[] {
           borrow: endingOf(rewards, 'MerklBorrowReward', (x) => num(x.discountApy)),
         },
         collateralFactor: num(r.settings.collateralFactor),
+        maxLiquidationBonus: num(r.settings.maxLiquidationBonus),
         collateralRisk: num(r.settings.collateralRisk),
         canCollateral: r.canUseAsCollateral && r.canSupply && num(r.settings.collateralFactor) > 0,
         canBorrow: r.canBorrow,

@@ -25,6 +25,8 @@ import { isCorrelated } from '../../../domain/pairs'
 import { exitIssues, exitSellAmount } from '../../../domain/exitCheck'
 import { apyTone, hfThresholds, hfTone } from '../../../ui/tone'
 import { RiskPanel } from '../shared/RiskPanel'
+import { OptimalLeverageFold, bestLeverage, costsAt, useOptimalLeverage } from '../shared/OptimalLeverage'
+import { morphoBonus } from '../../../domain/optimalLeverage'
 import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { ApyHistory } from '../shared/ApyHistory'
@@ -260,6 +262,22 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
   const breakEven = costs && apy !== undefined ? breakEvenDays(capitalBase, apy, costs.total) : undefined
   const horizonGain = horizonYield !== undefined && Number.isFinite(horizonYield) ? ((Number(capitalBase) / 1e8) * horizonYield * horizon) / 365 : undefined
   const effectiveLev = !unreal && loopLev !== undefined && Number.isFinite(loopLev) && Math.abs(loopLev - lev) >= 0.05 ? loopLev : undefined
+  // A15: the leverage with the best expected gain once the liquidation penalty is weighted by its chance; Morpho
+  // collateral earns no rate, its token's own yield is in the price ratio
+  const optimal = useOptimalLeverage({
+    pair: { chainId: net.chain.id, collateral: C, debt: L, correlated },
+    horizon,
+    supplyApy: 0,
+    borrowApy,
+    capitalUsd: Number(capitalBase) / 1e8,
+    threshold: M.lltv,
+    apyAt: (x) => morphoNetApy(x, collateralApy, borrowApy) + morphoMerklApy(ctx.merkl, x),
+    costAt: costsAt(costs, loopLev),
+    bonus: morphoBonus(M.lltv),
+    closeFactor: 1,
+    min: sliderMin,
+    max: sliderMax,
+  })
   if (costs && horizonYield !== undefined && horizonYield < 0 && apy !== undefined && apy > 0)
     warnings.push(`Les coûts (${fmtUsd(costs.total)}) dépassent le rendement sur ${fmtDays(horizon)} avec ce capital. Augmenter le capital ou la durée.`)
 
@@ -460,6 +478,7 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
             }
             floor={sliderMin > 1.1 ? `${fmtX(sliderMin)} : levier actuel` : undefined}
             hf={{ threshold: M.lltv, correlated }}
+            best={bestLeverage(optimal)}
           />
         </div>
 
@@ -492,6 +511,14 @@ export function MorphoOpenPanel({ ctx, seedLeverage, seedAmount }: { ctx: Morpho
           {ctx.common}
           <SlippageHorizonFields slippage={slippage} setSlippage={setSlippage} pt={!!pt} horizonText={horizonText} setHorizon={setHorizon} />
         </SettingsFold>
+
+        <OptimalLeverageFold
+          optimal={optimal}
+          pair={{ chainId: net.chain.id, collateral: C, debt: L, correlated }}
+          leverage={lev}
+          onApply={setLeverage}
+          penaltyNote={`Pénalité Morpho : incitation de ${fmtPct(morphoBonus(M.lltv), 1)} pour une LLTV de ${fmtLltv(M.lltv)}, sur toute la dette (un liquidateur peut tout rembourser).`}
+        />
 
         {hf !== undefined && loopLev !== undefined && (
           <RiskPanel
