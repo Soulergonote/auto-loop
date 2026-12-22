@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtAddress, fmtAmount, fmtDate, fmtDays, fmtDollars, fmtHf, fmtPct, fmtPrice, fmtUsd, fmtX } from './format'
+import { fmtAddress, fmtAgo, fmtAmount, fmtDate, fmtDays, fmtDollars, fmtHf, fmtPct, fmtPrice, fmtUsd, fmtX } from './format'
 
 // normalise the no-break spaces so the expectations stay readable
 const s = (x: string) => x.replace(/[  ]/g, ' ')
@@ -51,5 +51,13 @@ describe('formats of the UI charter', () => {
     expect(s(fmtDays(90))).toBe('90 j')
     expect(s(fmtDays(180))).toBe('6 mois')
     expect(fmtAddress('0x6A0011112222333344445555666677778888106B'.slice(0, 38) + '1068')).toBe('0x6A00…1068')
+  })
+
+  it('says how old a reading is (D4)', () => {
+    const now = Date.UTC(2026, 11, 22, 12)
+    expect(fmtAgo(now - 30_000, now)).toBe('à l’instant')
+    expect(s(fmtAgo(now - 12 * 60_000, now))).toBe('il y a 12 min')
+    expect(s(fmtAgo(now - 2.5 * 3_600_000, now))).toBe('il y a 2 h')
+    expect(s(fmtAgo(now - 50 * 3_600_000, now))).toBe('il y a 2 j')
   })
 })

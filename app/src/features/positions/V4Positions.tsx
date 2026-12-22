@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useQueries, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import type { Address } from 'viem'
 import { AAVE_V4_CHAINS, V4_NETWORKS, networkName } from '../../config'
 import { v4ReservesQuery } from '../../protocols/aavev4/reserves'
@@ -37,6 +37,8 @@ export function V4Positions({ user, onManage, onTotals }: { user: Address; onMan
       queryKey: ['v4-positions', chainId, user, list.dataUpdatedAt],
       queryFn: () => readV4Positions(chainId, list.data!, user),
       enabled: !!list.data,
+      // a new list read changes the key: the positions stay on screen meanwhile
+      placeholderData: keepPreviousData,
       refetchInterval: 60_000,
       retry: 1,
     })),
