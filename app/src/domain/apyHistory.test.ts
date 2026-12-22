@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_MS, apyRegime, lastDays, loopApyHistory, seriesStats, sparkSeries, stabilityStats } from './apyHistory'
+import { DAY_MS, apyRegime, dailyExtra, lastDays, loopApyHistory, loopNativeByDay, seriesStats, sparkSeries, stabilityStats } from './apyHistory'
 
 const d = (n: number, v: number) => ({ t: n * DAY_MS + 3_600_000, v })
 
@@ -75,5 +75,29 @@ describe('stabilityStats (A6)', () => {
   it('is zero for a flat series and undefined when too short', () => {
     expect(stabilityStats(pts(Array(10).fill(0.05)))!.deviation).toBeCloseTo(0, 12)
     expect(stabilityStats(pts([0.1, 0.2, 0.3]))).toBeUndefined()
+  })
+})
+
+describe('token yield of each day (A4)', () => {
+  it('levers each day of the histories and keeps today’s level where a day is missing', () => {
+    const n = loopNativeByDay(3, { today: 0.05, history: [d(1, 0.04), d(2, 0.06)] }, { today: 0.01, history: [d(2, 0.02)] })
+    expect(n.at(1 * DAY_MS)).toBeCloseTo(0.04 * 3 - 0.01 * 2)
+    expect(n.at(2 * DAY_MS)).toBeCloseTo(0.06 * 3 - 0.02 * 2)
+    expect(n.at(3 * DAY_MS)).toBeCloseTo(0.05 * 3 - 0.01 * 2)
+    expect([1, 2, 3].map((k) => n.known(k * DAY_MS))).toEqual([true, true, false])
+  })
+  it('replaces only the token part of the extra in the loop’s history, Merkl staying at today’s level', () => {
+    const native = loopNativeByDay(2, { today: 0.05, history: [d(1, 0.03)] })
+    // today: token 0.05 × 2 = 0.1 and Merkl 0.02
+    const pts = loopApyHistory([d(1, 0.04), d(2, 0.04)], undefined, 2, dailyExtra(0.12, 0.1, native))
+    expect(pts[0].v).toBeCloseTo(-0.04 + 0.06 + 0.02)
+    expect(pts[1].v).toBeCloseTo(-0.04 + 0.1 + 0.02)
+  })
+  it('moves the mini-curve with the token yield, its last point still today’s APY', () => {
+    const now = 40 * DAY_MS + 5
+    const borrow = [d(38, 0.04), d(39, 0.04), d(40, 0.04)]
+    const native = loopNativeByDay(2, { today: 0.05, history: [d(38, 0.03), d(39, 0.04), d(40, 0.05)] }).at
+    const s = sparkSeries(borrow, undefined, 2, 0.2, 30, now, native)
+    expect(s.map((p) => p.v)).toEqual([expect.closeTo(0.16), expect.closeTo(0.18), expect.closeTo(0.2)])
   })
 })

@@ -1,5 +1,5 @@
 import type { Chain } from 'viem'
-import { arbitrum, avalanche, base, bsc, gnosis, hyperEvm, linea, mainnet, mantle, optimism, polygon, robinhood, sonic, unichain } from 'viem/chains'
+import { arbitrum, avalanche, base, bsc, gnosis, hyperEvm, linea, mainnet, mantle, optimism, plasma, polygon, robinhood, sonic, unichain } from 'viem/chains'
 
 /**
  * RPC per chain: VITE_RPC_URL_<chainId> if set (VITE_RPC_URL for Base, e.g. a local anvil fork), otherwise the
@@ -40,6 +40,8 @@ export const ARCHIVE_RPCS: Record<number, string[]> = {
   [avalanche.id]: ['https://api.avax.network/ext/bc/C/rpc', 'https://avalanche-mainnet.gateway.tenderly.co'],
   // the chain's own RPC keeps under a day of state; dRPC answers 30 days back (CORS *), checked 12 Nov 2026
   [robinhood.id]: ['https://robinhood.drpc.org'],
+  // the chain's own RPC answers calls 95 days back (checked 22 Dec 2026), for token yield histories (A4)
+  [plasma.id]: ['https://rpc.plasma.to'],
 }
 
 /**

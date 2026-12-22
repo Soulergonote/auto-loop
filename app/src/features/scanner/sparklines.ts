@@ -3,7 +3,8 @@ import type { Address } from 'viem'
 import { DEMO } from '../../config'
 import { aaveLegKey, readAaveSeriesBatch, type AaveSeriesLeg } from '../../protocols/aave/rateSeries'
 import { morphoSeriesKey, readMorphoBorrowBatch } from '../../protocols/morpho/rateSeries'
-import { sparkSeries, type RatePoint } from '../../domain/apyHistory'
+import { loopNativeByDay, sparkSeries, type RatePoint } from '../../domain/apyHistory'
+import { homeHistoryQuery, homeKey } from '../../services/yield/yieldHistory'
 
 /** Where a Scanner line's rate history is read: Aave's API (official markets only) or Morpho's. */
 export type SeriesSource =
@@ -43,6 +44,21 @@ const legs = (s: Extract<SeriesSource, { kind: 'aave' }>): [AaveSeriesLeg, AaveS
  * whole list is not read again at each arrival). `lines` gives each
  * line's source, leverage and today's APY; the answer maps a line key to its points (absent = no history).
  */
+/**
+ * A4: the levered token yield of each day from the home history, when the pair's collateral or debt has one there
+ * (Aave: by token, Morpho: by market). A day the history misses takes its latest value: the curve is shifted to
+ * today's APY afterwards anyway.
+ */
+export function homeNative(home: Map<string, RatePoint[]>, s: SeriesSource, leverage: number) {
+  const [c, d] =
+    s.kind === 'aave'
+      ? [home.get(homeKey.aave(s.chainId, s.collateral)), home.get(homeKey.aave(s.chainId, s.debt))]
+      : [home.get(homeKey.morpho(s.chainId, s.marketId))]
+  if (!c?.length && !d?.length) return undefined
+  const last = (h?: RatePoint[]) => (h?.length ? h[h.length - 1].v : 0)
+  return loopNativeByDay(leverage, { today: last(c), history: c }, { today: last(d), history: d }).at
+}
+
 export function useSparklines(lines: { key: string; series?: SeriesSource; leverage: number; apy: number }[], ready = true) {
   const sources = lines.flatMap((l) => (l.series ? [l.series] : []))
   const aave = sources.flatMap((s) => (s.kind === 'aave' ? legs(s) : []))
@@ -65,15 +81,18 @@ export function useSparklines(lines: { key: string; series?: SeriesSource; lever
     retry: 1,
     placeholderData: (prev) => prev,
   })
+  // A4: the tokens' own yield of each day; the curves wait for it only while it is being read
+  const home = useQuery({ ...homeHistoryQuery(), enabled: ready && !DEMO && sources.length > 0 })
   const out = new Map<string, RatePoint[]>()
   for (const l of lines) {
     const s = l.series
     if (!s) continue
+    const native = home.data && homeNative(home.data, s, l.leverage)
     const points =
       s.kind === 'aave'
-        ? a.data && sparkSeries(a.data.get(aaveLegKey(legs(s)[1])) ?? [], a.data.get(aaveLegKey(legs(s)[0])) ?? [], l.leverage, l.apy)
-        : m.data && sparkSeries(m.data.get(morphoSeriesKey(s)) ?? [], undefined, l.leverage, l.apy)
+        ? a.data && sparkSeries(a.data.get(aaveLegKey(legs(s)[1])) ?? [], a.data.get(aaveLegKey(legs(s)[0])) ?? [], l.leverage, l.apy, 30, Date.now(), native)
+        : m.data && sparkSeries(m.data.get(morphoSeriesKey(s)) ?? [], undefined, l.leverage, l.apy, 30, Date.now(), native)
     if (points?.length) out.set(l.key, points)
   }
-  return { points: out, failed: { aave: a.isError, morpho: m.isError }, pending: a.isFetching || m.isFetching }
+  return { points: out, failed: { aave: a.isError, morpho: m.isError }, pending: a.isFetching || m.isFetching || home.isFetching }
 }

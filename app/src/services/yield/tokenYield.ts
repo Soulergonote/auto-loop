@@ -61,7 +61,7 @@ export function pickTokenYield(chainId: number, address: string, sources: Source
   for (const source of SOURCE_ORDER) {
     for (const t of copies) {
       const f = sources[source]?.get(tokenKey(t.chainId, t.address))
-      if (f && plausible(f.apy)) return { apy: f.apy, source, via: f.via, ...(t.chainId !== chainId && { fromChain: t.chainId }) }
+      if (f && plausible(f.apy)) return { apy: f.apy, source, via: f.via, ...(t.chainId !== chainId && { fromChain: t.chainId, fromToken: t.address }) }
     }
   }
   return undefined

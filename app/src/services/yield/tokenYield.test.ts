@@ -21,7 +21,12 @@ describe('token yields', () => {
   it('gives a bridged copy the yield of the same token on another chain, and says which', () => {
     // syrupUSDC: its vault is read on Ethereum only
     const vault = data([[1, SYRUP_ETH, 0.0544]])
-    expect(pickTokenYield(8453, SYRUP_BASE, { vault }, copy(1, SYRUP_ETH))).toEqual({ apy: 0.0544, source: 'vault', fromChain: 1 })
+    expect(pickTokenYield(8453, SYRUP_BASE, { vault }, copy(1, SYRUP_ETH))).toEqual({
+      apy: 0.0544,
+      source: 'vault',
+      fromChain: 1,
+      fromToken: SYRUP_ETH.toLowerCase(),
+    })
     // the token's own figure beats its copies' within a source
     const pendle = data([
       [1, SUSDE_ETH, 0.051],

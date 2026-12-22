@@ -8,7 +8,7 @@ import { RiskPanel } from '../shared/RiskPanel'
 import { PositionBar } from '../../../ui/PositionBar'
 import { projectHealthFactor } from '../../../domain/projection'
 import { thresholdOf } from '../../../domain/positionBar'
-import { ApyHistory } from '../shared/ApyHistory'
+import { ApyHistory, historyToken } from '../shared/ApyHistory'
 import { ApyBreakdown } from '../shared/ApyBreakdown'
 import { RateMetric } from '../shared/RateMetric'
 import { adjustedRate, kinkOf, maxBorrowApy, rateOf } from '../../../domain/irm'
@@ -797,6 +797,10 @@ export function AaveOpenPanel({ reserves: base, emodes, user, account, aggregato
             supply={series.data?.supply}
             leverage={loopLev}
             extra={nativeApy + rewardsApy}
+            tokens={{
+              collateral: !pt && cNative ? historyToken(market, C.token, cNative) : undefined,
+              debt: D.native ? historyToken(market, D.token, D.native) : undefined,
+            }}
             pending={series.isPending && series.fetchStatus !== 'idle'}
             source="API Aave"
             replay={{
