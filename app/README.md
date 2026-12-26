@@ -168,6 +168,14 @@ Chaque carte de l’écran Positions (Aave et Morpho) a un repli « Gain réel �
 
 La carte de tête de Positions tient en un écran : valeur nette (avec les récompenses Merkl à réclamer en sous-texte), APY moyen pondéré, health factor le plus bas, et « Gain réel », somme des gains de chaque position depuis son ouverture (ceux du repli « Gain réel » ; « N positions sur M » quand un historique manque). Dessous, la répartition de la valeur nette par réseau et par protocole, une barre par part ; une répartition à une seule part n'est pas affichée (`src/domain/portfolio.ts`, `src/ui/Shares.tsx`). Ajouté le 15/11/2026.
 
+## Plan d'allocation du capital stable
+
+Onglet « Plan » (A18, 16/12/2026, adresse `#plan`) : pour un montant en dollars, la répartition qui rapporte le plus sur l'horizon choisi entre quatre types de placement en dollars, puis la liste des ordres à passer un par un. Rien n'est signé dans le Plan : une boucle s'ouvre dans la Boucle avec son montant (converti en collatéral au prix de l'oracle) et son levier, un PT renvoie à son marché Pendle, un prêt au marché Aave, l'épargne s'achète par swap ou chez l'émetteur.
+
+- **Candidats** (`src/features/plan/candidates.ts`, mêmes lectures que le Scanner via `src/features/scanner/useScanSources.ts`) : boucles stable / stable du Scanner (Aave v3, Morpho listés, Aave v4 exécutables), mesurées à 0, 1/32, 1/16, 1/8, 1/4, 1/2 et 1 fois le montant (taux après la boucle) et interpolées entre ces points ; PT gardés jusqu'à l'échéance (rendement implicite, capacité = pool Pendle à 0,5 % d'impact) ; tokens à rendement propre détenus tels quels, une ligne par symbole ; prêt simple des stables sans rendement propre sur Aave v3 et v4, au taux de dépôt après le dépôt, plus les bonus Merkl de dépôt sans condition. Un bonus daté compte jusqu'à sa fin dans l'horizon, un PT jusqu'à son échéance. Pas de coffres Morpho.
+- **Répartition** (`src/domain/allocation.ts`) : le montant est coupé en 200 tranches, chacune va à la ligne qui ajoute le plus de gain net sur l'horizon (montant × APY au montant × horizon − coûts d'entrée et de sortie au glissement par défaut). La part liquide passe d'abord, seulement en prêt retirable tout de suite (sous la trésorerie libre de la réserve). Une ligne s'arrête à sa capacité (une boucle n'est mesurée que jusque-là), plusieurs lignes sur une même réserve se partagent sa trésorerie et ses plafonds (emprunt, dépôt), un émetteur s'arrête à son plafond (`src/domain/stableFamily.ts` : Ethena, Sky, GHO, Maple, Tether, Circle… sinon le symbole en capitales sans « PT- » ni « s »/« st » ; en attendant la fiche de risque A20). Les lignes sous 500 $ ou 2 % du montant, puis au-delà de 8 lignes, sont retirées et le calcul refait. Ce qui reste non placé est dit avec sa raison.
+- **Réglages** gardés dans le navigateur (`auto-loop.plan`) : montant, réseau, part liquide (0 à 30 %), plafond par stable (25 % à aucun), horizon (30 j à 1 an), health factor des boucles. Les cases « fait » des ordres aussi (`auto-loop.plan.done`), tant que l'ordre reste dans le plan.
+
 ## Réclamer et réinvestir les rewards Merkl
 
 Onglet « Réinvestir » de la Boucle (et bouton « Réinvestir » d'une position quand Merkl doit des rewards sur son réseau). Chaque étape est une transaction signée depuis le portefeuille, sans contrat nouveau ni autorisation durable (`src/protocols/aave/reinvest.ts`, `src/features/loop/aave/ReinvestPanel.tsx`) :
@@ -295,11 +303,12 @@ Chaque dossier de `src/` a un rôle unique ; les dépendances vont de haut en ba
 | Dossier | Rôle |
 |---|---|
 | `app/` | Coquille : `App.tsx` (vues, adresse de la page, choix du réseau), état du contrat (`ExecutorInfo.tsx`), bouton portefeuille, `wallets.ts` (EIP-6963). |
-| `features/scanner/` | Écran Scanner : `Scanner.tsx`, lignes Aave (`aaveScan.ts`) et Morpho (`morphoScan.ts`), regroupement, montant (`sizing.ts`), filtres retenus (`prefs.ts`). |
+| `features/scanner/` | Écran Scanner : `Scanner.tsx`, sources lues (`useScanSources.ts`, partagées avec le Plan), lignes Aave (`aaveScan.ts`) et Morpho (`morphoScan.ts`), regroupement, montant (`sizing.ts`), filtres retenus (`prefs.ts`). |
 | `features/loop/aave/` | Écran Boucle Aave : `AaveView.tsx`, `AaveOpenPanel`, `AaveClosePanel`, `SwapCollateralPanel`, `ReinvestPanel`. |
 | `features/loop/aavev4/` | Écran Boucle Aave v4 : `V4View.tsx` (spoke, réserves), `V4OpenPanel`, `V4ClosePanel`, `V4SwapCollateralPanel`, `V4SwapDebtPanel`, `V4RefinancePanel`, étapes d'activation (`setup.ts`). |
 | `features/loop/morpho/` | Écran Boucle Morpho : `MorphoView.tsx`, `MorphoOpenPanel`, `MorphoClosePanel`, `MorphoRollPanel`. |
 | `features/loop/shared/` | Blocs communs aux trois : risques, campagnes Merkl, prix du PT, déploiement du contrat, choix du token, blocs Réglages / Route / Étapes (`folds.tsx`), calcul de « Fermer ou réduire » d'une paire isolée (`useCloseSizing.ts`, Morpho et Aave v4). |
+| `features/plan/` | Écran Plan (A18) : candidats tirés des lectures du Scanner (`candidates.ts`), réglages et ordres cochés (`prefs.ts`). |
 | `features/positions/` | Écran Positions : positions Aave v3, Aave v4 et Morpho, historique et gain réel (`history.ts`). |
 | `protocols/aave/` | Lecture du marché (`useMarket.ts`, `snapshot.ts`, `rateHistory.ts`), plans et envoi des transactions (`execute.ts`, `batch.ts`, `signatures.ts`, `swapCollateral.ts`, `swapDebt.ts`), réinvestissement Merkl (`reinvest*.ts`). |
 | `protocols/aavev4/` | Réserves des spokes (API, `reserves.ts`), paire lue on-chain (`state.ts`), positions (`positions.ts`), appels du contrat v4, permis du Taker et lots (`execute.ts`), refinancement vers ou depuis un autre spoke, Aave v3 ou Morpho (`refinance.ts`), cibles d'un changement (`switch.ts`). |
@@ -307,7 +316,7 @@ Chaque dossier de `src/` a un rôle unique ; les dépendances vont de haut en ba
 | `protocols/common.ts` | Ce que les appels des trois contrats partagent : étapes de swap, garde (health factor minimum, échéance de 20 minutes), devis réel exigé. |
 | `protocols/pendle/` | PT : marchés, devis RouterStatic, calldata du routeur, échéances (`pt.ts`) ; profondeur du pool à 0,5 % d’impact, comptée dans la capacité du Scanner (`depth.ts`). |
 | `services/` | Données tierces : devis Velora / KyberSwap / 1inch (`quotes/`), Merkl, rendement propre des tokens (`yield/`) ; récapitulatif de signature (`recap/`). |
-| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), stress test combiné (`stress.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`). |
+| `domain/` | Calculs purs, sans réseau : levier et health factor (`math.ts`), coûts et seuil de rentabilité (`economics.ts`), courbes de taux (`irm.ts`), stress test combiné (`stress.ts`), répartition du Plan (`allocation.ts`) et familles de stables (`stableFamily.ts`), slippage, contrôle de sortie, familles d'actifs (`pairs.ts`). |
 | `chain/` | Portefeuille et contrats : ABI, config wagmi, seul accès au portefeuille avec son récapitulatif (`wallet.ts`), déploiement CREATE2, lots EIP-5792 (`batch.ts`), envoi d'une transaction (`send.ts`), erreurs lisibles (`tx.ts`), soldes du portefeuille, lecture du résultat d'une transaction. |
 | `ui/` | Composants de la charte (`primitives.tsx`, `Picker`, bouton de résumé `gate.tsx`), formats (`format.ts`) et couleurs (`tone.ts`). |
 | `config/` | Un fichier par sujet : marchés Aave, réseaux Morpho, Pendle, agrégateurs, RPC, contrats, variables d'environnement. |

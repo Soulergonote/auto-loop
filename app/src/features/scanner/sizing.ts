@@ -32,3 +32,9 @@ export function parseAmountUsd(text: string): number | undefined {
   const v = Number(m[1]) * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1)
   return v > 0 ? v : undefined
 }
+
+/** USD → collateral amount to prefill in the Boucle, 6 significant digits; oracle price in 8 decimals */
+export function tokensForUsd(usd: number, price: bigint): string | undefined {
+  const n = usd / (Number(price) / 1e8)
+  return Number.isFinite(n) && n > 0 ? String(Number(n.toPrecision(6))) : undefined
+}

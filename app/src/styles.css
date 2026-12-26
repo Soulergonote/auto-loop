@@ -551,6 +551,7 @@ tr.dim > td { color: var(--muted); }
 .share-row .num { text-align: right; }
 .share-track { height: 12px; border: var(--bw-sm) solid var(--ink); border-radius: var(--r-xs); background: var(--white); position: relative; overflow: hidden; }
 .share-fill { position: absolute; inset: 0 auto 0 0; background: var(--act); }
+.share-cap { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: var(--ink); }
 
 /* Sparkline: 72 × 18, ink line, today's dot in the action colour */
 .spark { display: block; margin: 5px 0 0 auto; color: var(--ink); overflow: visible; }
@@ -612,6 +613,11 @@ tr.dim > td { color: var(--muted); }
 .contribs .bad { color: var(--bad); }
 .contribs .total > span { border-top: var(--bw) solid var(--ink); padding-top: var(--s2); margin-top: var(--s1); font-weight: 700; }
 .card-head .scan-status { font-size: var(--t-ui); color: inherit; margin: 0; }
+/* A18 Plan: a box before each order's name, the order's action as plain text with its ↗ */
+.plan-order { display: inline-flex; align-items: center; gap: var(--s2); cursor: pointer; }
+.plan-order input { width: 18px; height: 18px; margin: 0; accent-color: var(--act); }
+.plan-link { font-size: var(--t-ui); font-weight: 600; white-space: nowrap; }
+.scan.plan tr.dim .scan-pair { text-decoration: line-through; }
 /* narrower window: « Écart » and « Bonus Merkl » stay in « Détail », so « Ouvrir » fits */
 @media (max-width: 960px) {
   table.scan th.detail, table.scan td.detail { display: none; }
