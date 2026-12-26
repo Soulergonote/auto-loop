@@ -64,9 +64,9 @@ export function fmtDate(seconds: number, now = new Date()): string {
 /** A5: a bonus that stops at a known date, and the APY after it: « jusqu’au 20 nov., puis 4,10 % ». */
 export const fmtBonusEnd = (endsAt: number, apyAfter: number) => `jusqu’au ${fmtDate(endsAt)}, puis ${fmtPct(apyAfter)}`
 
-/** Holding time: days under 6 months, months above. */
+/** Holding time: days under 6 months, months above, « 1 an » up to 1.05 year (so never « 1 ans »), years after. */
 export const fmtDays = (days: number) =>
-  days < 180 ? `${days}${NBSP}j` : days < 365 ? `${Math.round(days / 30)}${NBSP}mois` : days === 365 ? '1 an' : `${num(days / 365, 1)} ans`
+  days < 180 ? `${days}${NBSP}j` : days < 365 ? `${Math.round(days / 30)}${NBSP}mois` : days < 383 ? '1 an' : `${num(days / 365, 1)} ans`
 
 /** "0x6A00…1068": 0x, the next 4 characters, the last 4. */
 export const fmtAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`

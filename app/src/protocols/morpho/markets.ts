@@ -54,6 +54,8 @@ export type MorphoMarket = {
   lltv: number
   /** borrow rate from the market's IRM when it was read; rewards come from Merkl (services/merkl.ts) */
   borrowApy: number
+  /** what suppliers earn, fee taken (supplyApyOf); undefined when the fee was not read (an older hourly snapshot) */
+  supplyApy?: number
   liquidity: bigint
   liquidityUsd: number
   borrowUsd: number
@@ -209,6 +211,16 @@ export function morphoRateCurve(market: MorphoMarket, state: MorphoState | undef
 }
 
 export const rateToApy = (perSecond: bigint) => Math.exp((Number(perSecond) / 1e18) * YEAR) - 1
+
+/**
+ * What suppliers earn (A19): the borrow rate spread over the supply, less Morpho's fee, compounded like the borrow
+ * rate: rate x borrowed / supplied x (1 - fee). 0 on an empty market.
+ */
+export function supplyApyOf(borrowRate: bigint, borrowed: bigint, supplied: bigint, feeWad: bigint): number {
+  if (supplied <= 0n || borrowed <= 0n) return 0
+  const utilization = Math.min(Number(borrowed) / Number(supplied), 1)
+  return Math.expm1((Number(borrowRate) / 1e18) * YEAR * utilization * (1 - Number(feeWad) / 1e18))
+}
 
 /** Morpho's 3-term Taylor expansion of e^(rate x elapsed) - 1, WAD. */
 export function wTaylorCompounded(rate: bigint, elapsed: bigint): bigint {

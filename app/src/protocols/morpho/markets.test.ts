@@ -15,6 +15,7 @@ import {
   restEntries,
   rateToApy,
   repayForMorphoLeverage,
+  supplyApyOf,
   toAssetsUp,
   wTaylorCompounded,
 } from './markets'
@@ -57,6 +58,16 @@ describe('Morpho math', () => {
     expect(f).toBeCloseTo(0.051271, 5)
     expect(accruedBorrow({ totalSupplyAssets: 0n, totalBorrowAssets: 1_000_000n, totalBorrowShares: 0n, lastUpdate: 0n, fee: 0n }, rate, year)).toBe(1_051_270n)
     expect(rateToApy(rate)).toBeCloseTo(0.05127, 4)
+  })
+
+  it('spreads the borrow rate over the supply, less the fee', () => {
+    const rate = 1_585_489_599n // 5 %/year per second
+    expect(supplyApyOf(rate, 80n, 100n, 0n)).toBeCloseTo(Math.expm1(0.04), 6)
+    expect(supplyApyOf(rate, 80n, 100n, 2n * 10n ** 17n)).toBeCloseTo(Math.expm1(0.032), 6)
+    // fully used (or over, after bad debt): the whole rate at most
+    expect(supplyApyOf(rate, 120n, 100n, 0n)).toBeCloseTo(rateToApy(rate), 6)
+    expect(supplyApyOf(rate, 0n, 100n, 0n)).toBe(0)
+    expect(supplyApyOf(rate, 10n, 0n, 0n)).toBe(0)
   })
 
   it('computes the health factor from the oracle price and the LLTV', () => {

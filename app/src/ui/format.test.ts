@@ -50,6 +50,8 @@ describe('formats of the UI charter', () => {
     expect(fmtDate(Date.UTC(2027, 0, 3, 12) / 1000, now)).toBe('3 janv. 2027')
     expect(s(fmtDays(90))).toBe('90 j')
     expect(s(fmtDays(180))).toBe('6 mois')
+    expect(fmtDays(372)).toBe('1 an')
+    expect(fmtDays(400)).toBe('1.1 ans')
     expect(fmtAddress('0x6A0011112222333344445555666677778888106B'.slice(0, 38) + '1068')).toBe('0x6A00…1068')
   })
 })
