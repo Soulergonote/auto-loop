@@ -87,7 +87,7 @@ function UpgradeNotice({ ctx }: { ctx: MorphoCtx }) {
   )
 }
 
-export function MorphoRefinancePanel({ ctx }: { ctx: MorphoCtx }) {
+export function MorphoRefinancePanel({ ctx, seedFrom }: { ctx: MorphoCtx; seedFrom?: string }) {
   const { net, market: M, state, sides, account } = ctx
   const C = M.collateral
   const L = M.loan
@@ -95,7 +95,8 @@ export function MorphoRefinancePanel({ ctx }: { ctx: MorphoCtx }) {
   const mUser = state.user
   const tx = useTxAction()
   const { busy, setBusy, result, setResult, run } = tx
-  const [choice, setChoice] = useState<string>()
+  // a move from Positions starts on its Aave market (the routes' key, Aave → Morpho)
+  const [choice, setChoice] = useState<string | undefined>(seedFrom && `${seedFrom}-in`)
 
   const pools = useMemo(() => aaveMarketsOn(net.chain.id), [net.chain.id])
   const snapshots = useQueries({ queries: pools.map((p) => snapshotQuery(p)) })

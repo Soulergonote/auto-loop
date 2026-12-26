@@ -60,6 +60,8 @@ type Props = {
   onClose?: () => void
   /** a roll in two steps, when the new PT cannot be flash-borrowed: close, then open it with what the close gives back */
   onTwoStep?: (to: Token, leverage: number) => void
+  /** the collateral to start on (A12 « Meilleur mouvement »), else the default below */
+  initialTarget?: Address
 }
 
 /** Yield of a collateral: Aave supply rate, the token's own yield and the headline Merkl supply reward. */
@@ -80,12 +82,13 @@ export function SwapCollateralPanel({
   renew,
   onClose,
   onTwoStep,
+  initialTarget,
 }: Props) {
   const { market, collateral: C, debt: D } = reserves
   const all = useAllReserves(market, tokens)
   const anyTarget = swapTargets(all.reserves ?? [], C.token.address, D.token.address, emode)
   const targets = renew ? rollTargets(anyTarget, C) : anyTarget
-  const [targetChoice, setTargetChoice] = useState<Address>()
+  const [targetChoice, setTargetChoice] = useState<Address | undefined>(initialTarget)
   // default: the next PT of the same underlying for a roll, else a collateral of the same family (WETH → wstETH), else the first one
   const T0 = targets.find((t) => t.token.address === targetChoice) ?? (renew ? targets[0] : (targets.find((t) => isCorrelated(t, C)) ?? targets[0]))
   const T: Reserve | undefined = T0 && { ...T0, supplyRewardApr: headlineRewards(campaigns, T0).supply }

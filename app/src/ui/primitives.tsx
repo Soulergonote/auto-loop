@@ -226,9 +226,24 @@ export function Help({ children }: { children: ReactNode }) {
 }
 
 /** Collapsed block: title and summarised value on the same line. */
-export function Fold({ title, value, children, open, plain }: { title: string; value?: ReactNode; children: ReactNode; open?: boolean; plain?: boolean }) {
+export function Fold({
+  title,
+  value,
+  children,
+  open,
+  plain,
+  onToggle,
+}: {
+  title: string
+  value?: ReactNode
+  children: ReactNode
+  open?: boolean
+  plain?: boolean
+  /** told when the reader opens or closes it (to read its data only once opened) */
+  onToggle?: (open: boolean) => void
+}) {
   return (
-    <details className={`fold ${plain ? 'fold-plain' : ''}`} open={open}>
+    <details className={`fold ${plain ? 'fold-plain' : ''}`} open={open} onToggle={onToggle && ((e) => onToggle(e.currentTarget.open))}>
       <summary>
         <span className="fold-title">{title}</span>
         {value !== undefined && <span className="fold-value">{value}</span>}

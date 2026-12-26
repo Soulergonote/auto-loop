@@ -9,6 +9,8 @@ const BPS = 10_000n
 
 /** Gas used by the executor, measured on a Base fork (2026-10-18 e2e: ~733k to open, ~1.7M to close; 2026-11-08: ~1.14M to change the collateral), rounded up. */
 export const GAS_UNITS = { open: 800_000n, close: 1_700_000n, swapCollateral: 1_200_000n, swapDebt: 900_000n }
+/** A12 estimates, for moves the app does not price with a quote: setUserEMode alone, a refinance Aave v3 → Morpho or Aave v4. */
+export const GAS_UNITS_MOVE = { emode: 120_000n, refinance: 1_300_000n }
 /** A loop on a Pendle PT, measured on an Ethereum fork (2026-11-08: ~1.25M to open through an aggregator and Pendle, ~1.05M to close), rounded up. */
 export const GAS_UNITS_PT = { open: 1_300_000n, close: 1_100_000n, swapCollateral: 1_400_000n }
 
@@ -100,7 +102,12 @@ export function horizonApy(p: { equityBase: bigint; ratesApy: number; rewardsApy
 export function breakEvenDays(equityBase: bigint, ratesApy: number, costsBase: bigint, rewards: { apy: number; days: number }[] = []): number {
   if (costsBase <= 0n) return 0
   if (equityBase <= 0n) return Infinity
-  const target = Number(costsBase) / Number(equityBase)
+  return breakEvenDaysOf(Number(costsBase) / Number(equityBase), ratesApy, rewards)
+}
+
+/** breakEvenDays with the costs as a share of equity; a reward `apy` may be negative (one that a move gives up). */
+export function breakEvenDaysOf(target: number, ratesApy: number, rewards: { apy: number; days: number }[] = []): number {
+  if (!(target > 0)) return 0
   const ends = [...new Set(rewards.map((r) => r.days).filter((d) => Number.isFinite(d) && d > 0))].sort((a, b) => a - b)
   let t = 0
   let gained = 0

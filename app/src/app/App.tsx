@@ -217,11 +217,11 @@ export function App() {
     }
   }, [morpho, v4, declared, declaredMorpho, declaredV4, checkPending, checkError, setLocalExecutor])
   const [morphoSeed, setMorphoSeed] = useState<MorphoSeed>()
-  function openMorpho(m: MorphoMarket, tab?: MorphoTab, leverage?: number, opts?: { amount?: string; target?: number }) {
+  function openMorpho(m: MorphoMarket, tab?: MorphoTab, leverage?: number, opts?: { amount?: string; target?: number; from?: string }) {
     const net = MORPHO_NETWORKS.find((n) => n.chain.id === m.chainId)
     if (!net) return
     chooseMarket(net.id)
-    setMorphoSeed({ market: m, tab, leverage, amount: opts?.amount, target: opts?.target, nonce: Date.now() })
+    setMorphoSeed({ market: m, tab, leverage, amount: opts?.amount, target: opts?.target, from: opts?.from, nonce: Date.now() })
     setView('loop')
     window.scrollTo({ top: 0 })
   }
@@ -374,7 +374,7 @@ export function App() {
       market: p.marketId,
       collateral: p.collateral,
       debt: p.debt,
-      seed: { emode: p.emode, leverage: p.leverage, tab: p.tab, amount: p.amount, nonce: Date.now() },
+      seed: { emode: p.emode, leverage: p.leverage, tab: p.tab, amount: p.amount, target: p.target, targetEMode: p.targetEMode, nonce: Date.now() },
     })
     setView('loop')
     window.scrollTo({ top: 0 })

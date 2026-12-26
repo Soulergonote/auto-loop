@@ -22,7 +22,16 @@ import { aaveMarketUrl, pendleMarketUrl } from '../../../services/links'
 import { ExtLink } from '../../../ui/ExtLink'
 
 /** How the Boucle screen opens a pair: eMode and leverage, the tab, and for « Ouvrir » a capital amount and token. */
-export type Seed = { emode: number; leverage: number; tab?: Pick['tab']; amount?: string; capital?: Address }
+export type Seed = {
+  emode: number
+  leverage: number
+  tab?: Pick['tab']
+  amount?: string
+  capital?: Address
+  /** the asset « Changer de dette / de collatéral » starts on, the category « Changer d’eMode » starts on */
+  target?: Address
+  targetEMode?: number
+}
 
 type AaveViewProps = {
   market: Market
@@ -268,10 +277,14 @@ function AaveViewBody({
         }}
       />
     )
-  if (tab === 'emode' && account) return <EModePanel reserves={r} account={account} head={head} onDone={market.refetchUser} />
+  if (tab === 'emode' && account)
+    return (
+      <EModePanel reserves={r} account={account} head={head} onDone={market.refetchUser} initialChoice={seed?.tab === 'emode' ? seed.targetEMode : undefined} />
+    )
   if (tab === 'debt' && account && market.user)
     return (
       <SwapDebtPanel
+        initialTarget={seed?.tab === 'debt' ? seed.target : undefined}
         reserves={withEMode(r, currentEMode)}
         emode={market.user.eModeCategory ? emodes.find((c) => c.id === market.user!.eModeCategory) : undefined}
         tokens={tokens}
@@ -294,6 +307,7 @@ function AaveViewBody({
       <SwapCollateralPanel
         key={tab}
         renew={tab === 'renew'}
+        initialTarget={seed?.tab === 'swap' ? seed.target : undefined}
         onClose={() => setTab('close')}
         onTwoStep={(to, leverage) => {
           setRoll({ to, leverage, emode: market.user?.eModeCategory ?? 0 })
